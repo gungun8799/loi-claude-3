@@ -25,39 +25,76 @@ function stripThinkTags(response) {
     return response;
   }
   
-  console.log('[DEBUG stripThinkTags] Processing response with length:', response.length);
+  console.log('[DEBUG stripThinkTags] Input length:', response.length);
+  console.log('[DEBUG stripThinkTags] First 200 chars:', response.substring(0, 200));
+  console.log('[DEBUG stripThinkTags] Last 200 chars:', response.substring(response.length - 200));
   
-  // More aggressive thinking content removal
-  let cleaned = response;
+  // First, remove properly closed <think>...</think> tags
+  let cleaned = response.replace(/<think>[\s\S]*?<\/think>/gi, '');
   
-  // Remove all <think>...</think> tags (closed)
-  cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '');
-  
-  // Remove unclosed <think> tags and everything up to them
+  // Handle unclosed think tags more aggressively
   if (cleaned.includes('<think>')) {
-    console.log('[DEBUG stripThinkTags] Found unclosed <think> tag, removing everything up to JSON');
-    // Find the first JSON-like structure after <think>
-    const jsonMatch = cleaned.match(/<think>[\s\S]*?([\[\{][\s\S]*)/i);
-    if (jsonMatch && jsonMatch[1]) {
-      cleaned = jsonMatch[1];
-    } else {
-      // If no JSON found after <think>, remove everything from <think> onwards
-      cleaned = cleaned.replace(/<think>[\s\S]*$/i, '');
+    console.log('[DEBUG stripThinkTags] Found unclosed think tag');
+    
+    // Find the position of the unclosed <think> tag
+    const thinkPos = cleaned.indexOf('<think>');
+    if (thinkPos !== -1) {
+      // Remove everything from <think> onwards, then try to find JSON in the remaining text
+      const beforeThink = cleaned.substring(0, thinkPos);
+      const afterThink = cleaned.substring(thinkPos);
+      
+      // Try to extract JSON from the content after <think>
+      const jsonFromAfterThink = extractValidJson(afterThink);
+      if (jsonFromAfterThink) {
+        console.log('[DEBUG stripThinkTags] Found JSON after unclosed think tag');
+        cleaned = beforeThink + jsonFromAfterThink;
+      } else {
+        // If no JSON found after think, try before think
+        const jsonFromBeforeThink = extractValidJson(beforeThink);
+        if (jsonFromBeforeThink) {
+          console.log('[DEBUG stripThinkTags] Found JSON before unclosed think tag');
+          cleaned = jsonFromBeforeThink;
+        } else {
+          // Last resort: remove everything from <think> onwards
+          console.log('[DEBUG stripThinkTags] Removing everything from <think> onwards');
+          cleaned = beforeThink.trim();
+        }
+      }
     }
   }
   
-  // Remove any remaining thinking-related content
-  cleaned = cleaned.replace(/^[\s\S]*?(?=[\[\{])/i, ''); // Remove everything before first [ or {
-  
-  // Try to extract valid JSON using bracket/brace counting
+  // Try to extract valid JSON using bracket/brace counting from the entire cleaned text
   const extractedJson = extractValidJson(cleaned);
   if (extractedJson) {
-    console.log('[DEBUG stripThinkTags] Extracted valid JSON using bracket counting');
+    console.log('[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting');
     cleaned = extractedJson;
+  } else {
+    // If no JSON found, try to remove common prefixes and suffixes
+    console.log('[DEBUG stripThinkTags] No JSON found, trying cleanup patterns');
+    
+    // Remove markdown code fences
+    cleaned = cleaned.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/g, '');
+    
+    // Remove common prefixes
+    cleaned = cleaned.replace(/^Here's?\s+the\s+.*?:\s*/i, '');
+    cleaned = cleaned.replace(/^Based\s+on\s+.*?:\s*/i, '');
+    cleaned = cleaned.replace(/^The\s+.*?is\s*:\s*/i, '');
+    
+    // Remove explanatory text patterns
+    cleaned = cleaned.replace(/\[i\.e\.,.*?\]/gi, '');
+    cleaned = cleaned.replace(/Alternatively,.*?$/gm, '');
+    
+    // Try one more time to extract JSON after cleanup
+    const finalJson = extractValidJson(cleaned);
+    if (finalJson) {
+      console.log('[DEBUG stripThinkTags] Found JSON after cleanup');
+      cleaned = finalJson;
+    }
   }
   
   const result = cleaned.trim();
-  console.log('[DEBUG stripThinkTags] Final result length:', result.length);
+  console.log('[DEBUG stripThinkTags] Output length:', result.length);
+  console.log('[DEBUG stripThinkTags] Output preview:', result.substring(0, 200));
   
   return result;
 }
@@ -65,6 +102,36 @@ function stripThinkTags(response) {
 function extractValidJson(text) {
   if (!text || typeof text !== 'string') {
     return null;
+  }
+  
+  // First, try simple regex patterns for common JSON structures
+  const jsonPatterns = [
+    // Match array of objects with field/match properties
+    /\[\s*\{[^}]*"field"[^}]*\}[\s\S]*?\]/g,
+    // Match array of objects with any structure
+    /\[\s*\{[\s\S]*?\}\s*\]/g,
+    // Match simple arrays
+    /\[[^\]]*\]/g,
+    // Match objects
+    /\{[^{}]*\}/g
+  ];
+  
+  for (const pattern of jsonPatterns) {
+    const matches = text.match(pattern);
+    if (matches) {
+      for (const match of matches) {
+        try {
+          const parsed = JSON.parse(match);
+          // Accept any valid JSON structure
+          if (parsed !== null && parsed !== undefined) {
+            console.log(`[DEBUG extractValidJson] Found valid JSON with regex pattern, length: ${match.length}`);
+            return match;
+          }
+        } catch (e) {
+          // Continue to next match
+        }
+      }
+    }
   }
   
   // Look for potential JSON start positions - arrays or objects
@@ -141,25 +208,24 @@ function tryExtractJsonFromPosition(text, startPos, isArray) {
           try {
             const parsed = JSON.parse(jsonStr);
             
-            // For arrays, make sure it contains objects (validation results)
-            if (isArray && Array.isArray(parsed) && parsed.length > 0) {
-              // Check if first element looks like a validation result
-              const firstElement = parsed[0];
-              if (typeof firstElement === 'object' && 
-                  firstElement !== null && 
-                  ('field' in firstElement || 'status' in firstElement || 'match' in firstElement)) {
-                console.log('[DEBUG tryExtractJsonFromPosition] Array contains validation-like objects');
-                return jsonStr;
-              }
+            // Accept any valid JSON structure - arrays or objects
+            if (isArray && Array.isArray(parsed)) {
+              console.log(`[DEBUG tryExtractJsonFromPosition] Valid array found with ${parsed.length} elements`);
+              return jsonStr;
             }
             
-            // For objects, accept if it parses correctly
             if (!isArray && typeof parsed === 'object' && parsed !== null) {
               console.log('[DEBUG tryExtractJsonFromPosition] Valid object found');
               return jsonStr;
             }
             
-            console.log('[DEBUG tryExtractJsonFromPosition] JSON structure doesn\'t look like validation data');
+            // Also accept primitive values in some cases
+            if (typeof parsed === 'string' || typeof parsed === 'number' || typeof parsed === 'boolean') {
+              console.log(`[DEBUG tryExtractJsonFromPosition] Valid primitive value found: ${typeof parsed}`);
+              return jsonStr;
+            }
+            
+            console.log('[DEBUG tryExtractJsonFromPosition] Unexpected JSON structure type:', typeof parsed);
           } catch (e) {
             console.log('[DEBUG tryExtractJsonFromPosition] JSON validation failed:', e.message);
           }
@@ -873,7 +939,7 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
 
     // Navigate and scrape (reusing existing logic)
     const searchUrl = `https://simplicity.lotuss.com/module/lease/offer/view_lease_offer_detail.php?search_data=${contractNumber}`;
-    await popup.goto(searchUrl, { waitUntil: 'networkidle0', timeout: 30000 });
+    await popup.goto(searchUrl, { waitUntil: 'networkidle0', timeout: 0 });
     
     scrapedText = await popup.evaluate(() => document.body.innerText);
     console.log('[Sequential Web] Scraped content length:', scrapedText.length);
@@ -918,7 +984,7 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
           const li = document.querySelector('#menu_MenuLiteralDiv > ul > li:nth-child(22)');
           li?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         });
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise(r => setTimeout(r, 10000));
 
         // Click "Meter" submenu
         console.log('[Sequential Utility] clicking Meter submenu');
@@ -934,11 +1000,11 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
         console.log('[Sequential Utility] Meter submenu clicked');
 
         // Wait & switch to bottom iframe
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise(r => setTimeout(r, 10000));
         const frameHandle = await popup.waitForSelector('iframe[name="frameBottom"]', { timeout: 20000 });
         const frame = await frameHandle.contentFrame();
        
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise(r => setTimeout(r, 10000));
 
         // Combined Unit ID + Building ID search
         console.log('[Sequential Utility] preparing combined Unit ID + Building ID search');
@@ -966,7 +1032,7 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
           const btn = document.querySelector('a#panel_buttonSearch_bt');
           btn?.click();
         });
-        await new Promise(r => setTimeout(r, 3000));
+        await new Promise(r => setTimeout(r, 15000));
 
         // Scrape meter page content
         utilityRaw = await frame.evaluate(() => document.body.innerText);
@@ -993,21 +1059,19 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
             ],
             temperature: 0.1,
             max_tokens: 2000,
-            stream: false,
-            extra_body: {
-              chat_template_kwargs: {
-                enable_thinking: false
-              }
-            }
+            chat_template_kwargs: {"enable_thinking": false}
           }, {
             headers: {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${LOTUS_API_KEY}`
             },
-            timeout: 60000 // 1 minute timeout
+            timeout: 0 // No timeout - wait indefinitely
           });
 
-          const meterResponse = response.data.choices[0].message.content.trim();
+          // Handle new API response format where content might be in reasoning_content
+          const messageContent = response.data.choices[0].message.content;
+          const reasoningContent = response.data.choices[0].message.reasoning_content;
+          const meterResponse = (messageContent || reasoningContent).trim();
           console.log('[Sequential Meter Validation] Lotus LLM response:', meterResponse);
 
           try {
@@ -1294,7 +1358,7 @@ app.post('/api/scrape-url', async (req, res) => {
         const btn = document.querySelector('a#panel_buttonSearch_bt');
         if (btn) btn.click();
       });
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      await new Promise(resolve => setTimeout(resolve, 15000));
 
       console.log('[Simplicity] Clicking view icon...');
       const viewButton = await frame.$('input[src*="view-black-16.png"]');
@@ -1357,7 +1421,7 @@ app.post('/api/scrape-url', async (req, res) => {
       await popup.bringToFront();
       
       console.log('[Simplicity] Waiting for popup content to load...');
-      await popup.waitForFunction(() => document.body && document.body.innerText.trim().length > 0, { timeout: 30000 });
+      await popup.waitForFunction(() => document.body && document.body.innerText.trim().length > 0, { timeout: 0 });
 
       console.log('[Simplicity] Waiting for popup navigation to complete...');
       try {
@@ -1386,7 +1450,7 @@ app.post('/api/scrape-url', async (req, res) => {
       ];
 
       console.log('[Simplicity] Waiting 10 seconds for page to fully load...');
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await new Promise(resolve => setTimeout(resolve, 10000));
       
       console.log('[Simplicity] Starting to expand collapsible sections...');
       for (let i = 0; i < collapsibleIds.length; i++) {
@@ -1407,7 +1471,7 @@ app.post('/api/scrape-url', async (req, res) => {
             await popup.click(selector);
             console.log(`[Simplicity] ✅ Expanded: ${selector}`);
             console.log(`[Simplicity] Waiting 7 seconds for expansion to complete...`);
-            await new Promise(resolve => setTimeout(resolve, 2000));
+            await new Promise(resolve => setTimeout(resolve, 7000));
           } else {
             console.log(`[Simplicity] Already expanded: ${selector}`);
           }
@@ -1452,7 +1516,7 @@ app.post('/api/scrape-url', async (req, res) => {
             messages: [
               {
                 role: 'system',
-                content: 'You are a contract data extraction assistant. Extract data from the provided content and return it as a valid JSON object only. Do not include thinking, reasoning, or explanations. No <think> tags.'
+                content: 'You are a contract data extraction assistant. Extract data from the provided content and return it as a valid JSON object only.'
               },
               {
                 role: 'user',
@@ -1461,21 +1525,19 @@ app.post('/api/scrape-url', async (req, res) => {
             ],
             temperature: 0.1,
             max_tokens: 5000,
-            stream: false,
-            extra_body: {
-              chat_template_kwargs: {
-                enable_thinking: false
-              }
-            }
+            chat_template_kwargs: {"enable_thinking": false}
           }, {
             headers: {
               'Authorization': `Bearer ${LOTUS_API_KEY}`,
               'Content-Type': 'application/json'
             },
-            timeout: 60000 // 1 minute timeout
+            timeout: 0 // No timeout - wait indefinitely
           });
           
-          geminiText = stripThinkTags(response.data.choices[0].message.content);
+          // Handle new API response format where content might be in reasoning_content
+          const messageContent = response.data.choices[0].message.content;
+          const reasoningContent = response.data.choices[0].message.reasoning_content;
+          geminiText = stripThinkTags(messageContent || reasoningContent);
           console.log('[✅ Lotus LLM web scraping successful]');
           break;
         } catch (fetchError) {
@@ -1655,7 +1717,7 @@ app.post('/api/open-popup-tab', async (req, res) => {
 
     await frame.waitForSelector('a#panel_buttonSearch_bt', { visible: true });
     await frame.evaluate(() => document.querySelector('a#panel_buttonSearch_bt')?.click());
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
 
     const viewBtn = await frame.$('input[src*="view-black-16.png"]');
     if (!viewBtn) throw new Error('❌ View icon not found');
@@ -1745,7 +1807,7 @@ app.post('/api/scrape-login', async (req, res) => {
       ]);
 
       // small extra buffer
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 10000));
 
       // 7) Verify login succeeded
       const html = await page.content();
@@ -1942,9 +2004,9 @@ app.post('/api/gemini-compare', async (req, res) => {
           }
         }
         
-        // Add small delay between requests to avoid overload
+        // Add delay between requests to avoid overload
         if (allResults.length > 0) {
-          await new Promise(resolve => setTimeout(resolve, 500)); // 0.5 second delay to reduce API load
+          await new Promise(resolve => setTimeout(resolve, 3000)); // 3 second delay to reduce API load
         }
         
         const response = await axios.post(LOTUS_LLM_URL, {
@@ -1952,7 +2014,7 @@ app.post('/api/gemini-compare', async (req, res) => {
           messages: [
             {
               role: 'system',
-              content: 'You are a contract comparison assistant. Return ONLY a valid JSON array without any markdown formatting, code blocks, thinking, reasoning, or additional text. Do not use ```json or ``` markers. Do not include <think> tags.'
+              content: 'You are a contract comparison assistant. Return ONLY a valid JSON array without any markdown formatting, code blocks, or additional text. Do not use ```json or ``` markers.'
             },
             {
               role: 'user',
@@ -1960,22 +2022,20 @@ app.post('/api/gemini-compare', async (req, res) => {
             }
           ],
           temperature: 0.1,
-          max_tokens: 2500, // Reduced to prevent 504 timeouts
-          stream: false,
-          extra_body: {
-            chat_template_kwargs: {
-              enable_thinking: false
-            }
-          }
+          max_tokens: 4000, // Further increased for complete field lists
+          chat_template_kwargs: {"enable_thinking": false}
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
             'Content-Type': 'application/json'
           },
-          timeout: 120000 // 2 minutes timeout
+          timeout: 10800000 // 3 hours timeout (effectively infinite)
         });
         
-        const categoryResult = response.data.choices[0].message.content;
+        // Handle new API response format where content might be in reasoning_content
+        const messageContent = response.data.choices[0].message.content;
+        const reasoningContent = response.data.choices[0].message.reasoning_content;
+        const categoryResult = messageContent || reasoningContent;
         console.log(`[✅ Category ${category} processed successfully]`);
         console.log(`[🔍 ${category} raw response length:`, categoryResult.length);
         console.log(`[🔍 ${category} response preview:`, categoryResult.substring(0, 500) + '...');
@@ -2031,20 +2091,27 @@ app.post('/api/gemini-compare', async (req, res) => {
           if (Array.isArray(parsed)) {
             console.log(`[✅ ${category} parsed successfully - ${parsed.length} fields]`);
             console.log(`[📊 ${category} fields:`, parsed.map(p => p.field).join(', '));
-            allResults.push(...parsed);
+            // Tag each field with its source category for accurate counting
+            const taggedFields = parsed.map(field => ({ ...field, sourceCategory: category }));
+            allResults.push(...taggedFields);
           } else if (parsed && typeof parsed === 'object' && parsed.field) {
             // Handle single object response - wrap it in an array
             console.warn(`[⚠️ Category ${category} returned single object instead of array - wrapping it]`);
             console.log(`[✅ ${category} parsed successfully - 1 field (wrapped)]`);
             console.log(`[📊 ${category} fields:`, parsed.field);
-            allResults.push(parsed);
+            // Tag the single field with its source category
+            allResults.push({ ...parsed, sourceCategory: category });
           } else {
             console.warn(`[⚠️ Category ${category} did not return an array or valid object]`);
           }
         } catch (parseErr) {
           console.warn(`[⚠️ Failed to parse category ${category} results]`, parseErr.message);
+          console.warn(`[🔍 Raw response preview for ${category}]:`, cleanedResult.substring(0, 200) + '...');
           
-          // Handle truncated JSON by finding last complete object
+          // Try multiple fallback strategies
+          let fallbackParsed = null;
+          
+          // Strategy 1: Handle truncated JSON by finding last complete object
           if (parseErr.message.includes('Unexpected end of JSON input') || parseErr.message.includes('Unterminated')) {
             console.log(`[🩹 ${category}] Attempting to fix truncated JSON`);
             
@@ -2092,13 +2159,10 @@ app.post('/api/gemini-compare', async (req, res) => {
                 const fixedJson = truncatedResult.substring(0, lastCompleteEnd + 1) + '\n]';
                 console.log(`[🔧 ${category}] Fixed JSON length: ${fixedJson.length}`);
                 
-                const fixedParsed = JSON.parse(fixedJson);
-                if (Array.isArray(fixedParsed)) {
-                  console.log(`[✅ ${category} SALVAGED - ${fixedParsed.length} fields from truncated response]`);
-                  console.log(`[📊 ${category} salvaged fields:`, fixedParsed.map(p => p.field).join(', '));
-                  allResults.push(...fixedParsed);
-                } else {
-                  console.warn(`[⚠️ ${category}] Salvaged result is not an array`);
+                fallbackParsed = JSON.parse(fixedJson);
+                if (Array.isArray(fallbackParsed)) {
+                  console.log(`[✅ ${category} SALVAGED - ${fallbackParsed.length} fields from truncated response]`);
+                  console.log(`[📊 ${category} salvaged fields:`, fallbackParsed.map(p => p.field).join(', '));
                 }
               } else {
                 console.warn(`[❌ ${category}] Could not find any complete objects in truncated JSON`);
@@ -2106,8 +2170,46 @@ app.post('/api/gemini-compare', async (req, res) => {
             } catch (salvageErr) {
               console.warn(`[❌ ${category}] Failed to salvage truncated JSON:`, salvageErr.message);
             }
-          } else {
-            console.warn(`[🔍 Raw response preview for ${category}]:`, cleanedResult.substring(0, 200) + '...');
+          }
+          
+          // Strategy 2: Handle <think> tag contamination
+          if (!fallbackParsed && parseErr.message.includes('Unexpected token') && cleanedResult.includes('<')) {
+            console.log(`[🩹 ${category}] Attempting to extract content after think tags`);
+            try {
+              // Try to find JSON content after any remaining < tags
+              const afterThinkPattern = />\s*(\[[\s\S]*?\]|\{[\s\S]*?\})/;
+              const match = cleanedResult.match(afterThinkPattern);
+              if (match) {
+                fallbackParsed = JSON.parse(match[1]);
+                console.log(`[✅ ${category}] Extracted JSON after think contamination`);
+              }
+            } catch (thinkErr) {
+              console.warn(`[❌ ${category}] Failed to extract after think tags:`, thinkErr.message);
+            }
+          }
+          
+          // Strategy 3: Final fallback - create minimal valid response
+          if (!fallbackParsed) {
+            console.log(`[🆘 ${category}] Creating minimal fallback response - all strategies failed`);
+            fallbackParsed = [
+              {
+                field: `${category}_parsing_failed`,
+                pdf: "Parse error",
+                web: "Parse error", 
+                match: false,
+                reason: `Failed to parse ${category} response: ${parseErr.message.substring(0, 100)}`
+              }
+            ];
+          }
+          
+          // Apply the fallback result
+          if (Array.isArray(fallbackParsed)) {
+            const taggedFallbackFields = fallbackParsed.map(field => ({ ...field, sourceCategory: category }));
+            allResults.push(...taggedFallbackFields);
+            console.log(`[🔧 ${category}] Applied fallback with ${fallbackParsed.length} fields`);
+          } else if (fallbackParsed && typeof fallbackParsed === 'object') {
+            allResults.push({ ...fallbackParsed, sourceCategory: category });
+            console.log(`[🔧 ${category}] Applied single fallback field`);
           }
         }
         
@@ -2117,7 +2219,9 @@ app.post('/api/gemini-compare', async (req, res) => {
         // Add fallback comparison data for failed categories
         console.log(`[🔧 Creating fallback comparison data for ${category}]`);
         const fallbackFields = getFallbackComparisonFields(category);
-        allResults.push(...fallbackFields);
+        // Tag fallback fields with their source category
+        const taggedFallbackFields = fallbackFields.map(field => ({ ...field, sourceCategory: category }));
+        allResults.push(...taggedFallbackFields);
       }
     }
     
@@ -2125,10 +2229,8 @@ app.post('/api/gemini-compare', async (req, res) => {
     console.log(`[✅ Lotus LLM comparison complete - ${allResults.length} fields compared]`);
     console.log(`[📊 All comparison fields:`, allResults.map(r => r.field).join(', '));
     console.log(`[📈 Results per category:`, allResults.reduce((acc, r) => {
-      const category = r.field.includes('Year') ? 'lease_terms' : 
-                      r.field.includes('Deposit') || r.field.includes('tax') ? 'tax_deposits' :
-                      r.field.includes('Utility') || r.field.includes('Include') ? 'utilities' :
-                      r.field.includes('Service') || r.field.includes('charge') ? 'service_charges' : 'basic';
+      // Use the actual source category instead of heuristic matching
+      const category = r.sourceCategory || 'unknown';
       acc[category] = (acc[category] || 0) + 1;
       return acc;
     }, {}));
@@ -2324,9 +2426,9 @@ app.post('/api/validate-modular', async (req, res) => {
         
         finalPrompt = `${categoryPrompt}\n\nContract Data:\n${JSON.stringify(extractedData, null, 2)}`;
         
-        // Add small delay between requests to avoid overload
+        // Add delay between requests to avoid overload
         if (allValidationResults.length > 0) {
-          await new Promise(resolve => setTimeout(resolve, 500)); // 0.5 second delay to reduce API load
+          await new Promise(resolve => setTimeout(resolve, 3000)); // 3 second delay to reduce API load
         }
         
         const response = await axios.post(LOTUS_LLM_URL, {
@@ -2334,7 +2436,7 @@ app.post('/api/validate-modular', async (req, res) => {
           messages: [
             {
               role: 'system',
-              content: 'You are a contract validation assistant. Return ONLY a valid JSON array without any markdown formatting, code blocks, thinking, reasoning, or additional text. Do not use ```json or ``` markers. Do not include <think> tags.'
+              content: 'You are a contract validation assistant. Return ONLY a valid JSON array without any markdown formatting, code blocks, or additional text. Do not use ```json or ``` markers.'
             },
             {
               role: 'user',
@@ -2342,22 +2444,20 @@ app.post('/api/validate-modular', async (req, res) => {
             }
           ],
           temperature: 0.1,
-          max_tokens: 3000, // Reduced to prevent 504 timeouts
-          stream: false,
-          extra_body: {
-            chat_template_kwargs: {
-              enable_thinking: false
-            }
-          }
+          max_tokens: 6000, // Further increased for complex validation responses
+          chat_template_kwargs: {"enable_thinking": false}
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
             'Content-Type': 'application/json'
           },
-          timeout: 120000 // 2 minutes timeout
+          timeout: 10800000 // 3 hours timeout (effectively infinite)
         });
         
-        const categoryResult = response.data.choices[0].message.content;
+        // Handle new API response format where content might be in reasoning_content
+        const messageContent = response.data.choices[0].message.content;
+        const reasoningContent = response.data.choices[0].message.reasoning_content;
+        const categoryResult = messageContent || reasoningContent;
         console.log(`[✅ Validation category ${category} processed successfully]`);
         
         // Strip think tags first, then clean the response
@@ -2477,22 +2577,34 @@ app.post('/api/validate-modular', async (req, res) => {
               continue;
             }
             
-            // Create a shortened prompt for retry to avoid timeout
-            const shortenedPrompt = `Validate contract fields and return JSON array. Be very concise.
+            // Create an improved shortened prompt for retry with more context
+            const dataStart = finalPrompt.indexOf('Data:') + 5;
+            const dataLimit = Math.min(dataStart + 4000, finalPrompt.length); // Increased to 4000 characters
+            const shortenedData = finalPrompt.substring(dataStart, dataLimit);
+            
+            const categorySpecificInstructions = {
+              'required': 'Focus on checking if contract number, brand name, tenant type, unit ID, and building ID are present.',
+              'business': 'Check billing frequency, payment terms, rental rates, and utility inclusion rules.',
+              'deposits': 'Validate deposit amounts against business rules and customer type requirements.',
+              'signatures': 'Check for presence of signatures and signee names for both CP Axtra and Customer.',
+              'citizen_id': 'Validate citizen ID format and completeness based on customer type.'
+            };
+            
+            const specificInstruction = categorySpecificInstructions[category] || `Validate fields in ${category} category.`;
+            
+            const shortenedPrompt = `Validation task: ${specificInstruction}
 
-Fields to validate: ${category}
+Data excerpt: ${shortenedData}
 
-Data: ${finalPrompt.substring(finalPrompt.indexOf('Data:') + 5, finalPrompt.indexOf('Data:') + 1500)}...
+Return JSON array format: [{"field":"name","value":"extracted_value","valid":true/false,"reason":"brief_reason"}]`;
 
-Return format: [{"field":"name","value":"val","valid":true/false,"reason":"brief"}]`;
-
-            // Retry with very small max_tokens and no extra parameters to avoid gateway timeout  
+            // Retry with better token limits to get meaningful results
             const retryResponse = await axios.post(LOTUS_LLM_URL, {
               model: 'default',
               messages: [
                 {
                   role: 'system',
-                  content: 'Return ONLY valid JSON array. Be extremely concise. Do not include any explanation or thinking.'
+                  content: 'Extract and validate specific fields. Return ONLY valid JSON array. Be concise but accurate.'
                 },
                 {
                   role: 'user',
@@ -2500,8 +2612,8 @@ Return format: [{"field":"name","value":"val","valid":true/false,"reason":"brief
                 }
               ],
               temperature: 0.1,
-              max_tokens: 200, // Ultra-low to prevent 504 timeouts
-              stream: false
+              max_tokens: 2000, // Increased to 2000 for better results
+              chat_template_kwargs: {"enable_thinking": false}
             }, {
               headers: {
                 'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -2704,7 +2816,7 @@ app.post('/api/web-validate', async (req, res) => {
       ]);
 
       console.log('[LOGIN] waiting for UI to settle');
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 10000));
 
       const postLoginHtml = await page.content();
       if (postLoginHtml.includes('Invalid login')) {
@@ -2786,7 +2898,7 @@ app.post('/api/web-validate', async (req, res) => {
           const li = document.querySelector('#menu_MenuLiteralDiv > ul > li:nth-child(22)');
           li?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         });
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise(r => setTimeout(r, 10000));
 
         // 3.4 click “Meter” submenu
         console.log('[Utility] clicking Meter submenu');
@@ -2802,11 +2914,11 @@ app.post('/api/web-validate', async (req, res) => {
         console.log('[Utility] Meter submenu clicked');
 
         // 3.5 wait & switch to bottom iframe
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise(r => setTimeout(r, 10000));
         const frameHandle = await page.waitForSelector('iframe[name="frameBottom"]', { timeout: 20000 });
         const frame = await frameHandle.contentFrame();
        
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise(r => setTimeout(r, 10000));
 // ─── 3.6 Combined Unit ID + Building ID search ────────────────────
 console.log('[Utility] preparing combined Unit ID + Building ID search');
 
@@ -2836,7 +2948,7 @@ await frame.evaluate(() => {
   const btn = document.querySelector('a#panel_buttonSearch_bt');
   btn?.click();
 });
-await new Promise(r => setTimeout(r, 3000));
+await new Promise(r => setTimeout(r, 15000));
 
 // scrape immediately
 utilityRaw = await frame.evaluate(() => document.body.innerText);
@@ -2863,21 +2975,19 @@ console.log('[Utility] scraped raw after combined search:', utilityRaw);
                   content: meterPrompt
                 }
               ],
-              stream: false,
-              extra_body: {
-                chat_template_kwargs: {
-                  enable_thinking: false
-                }
-              }
+              chat_template_kwargs: {"enable_thinking": false}
             }, {
               headers: {
                 'Authorization': `Bearer ${LOTUS_API_KEY}`,
                 'Content-Type': 'application/json'
               },
-              timeout: 60000 // 1 minute timeout
+              timeout: 0 // No timeout - wait indefinitely
             });
 
-            let mText = response.data.choices[0].message.content.trim();
+            // Handle new API response format where content might be in reasoning_content
+            const messageContent = response.data.choices[0].message.content;
+            const reasoningContent = response.data.choices[0].message.reasoning_content;
+            let mText = (messageContent || reasoningContent).trim();
             if (mText.startsWith('```json')) mText = mText.slice(7);
             if (mText.endsWith('```')) mText = mText.slice(0, -3);
 
@@ -3271,7 +3381,7 @@ app.post('/api/refresh-contract-status', async (req, res) => {
       ]);
 
       console.log('[REFRESH] login settled');
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 10000));
 
       const postLogin = await page.content();
       if (postLogin.includes('Invalid login')) {
@@ -3793,8 +3903,8 @@ app.post('/api/auto-process-pdf-folder', async (req, res) => {
     await processOneContract(file, promptKey);
     processedCount++;
 
-    console.log('[⏳] Waiting for 5 seconds before processing the next file...');
-    await new Promise(resolve => setTimeout(resolve, 5000));
+    console.log('[⏳] Waiting for 90 seconds before processing the next file...');
+    await new Promise(resolve => setTimeout(resolve, 90000));
   }
 
   return res.json({ success: true, processedCount, message: 'Processing completed.' });
@@ -3944,13 +4054,10 @@ app.post('/api/check-contract-status', async (req, res) => {
       await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
       await page.waitForSelector(continueSel2, { visible: true, timeout: 20000 });
       console.log('[STEP] clicking password Continue');
-      await Promise.all([
-        page.click(continueSel2),
-        page.waitForNavigation({ waitUntil: 'networkidle2' }).catch(() => {})
-      ]);
+      await page.click(continueSel2);
 
-      console.log('[STEP] waiting for post-login settle');
-      await new Promise(r => setTimeout(r, 5000));
+      console.log('[STEP] waiting 15s for post-login settle');
+      await new Promise(r => setTimeout(r, 15000));
 
       console.log('[STEP] verifying login succeeded');
       const html = await page.content();
@@ -4016,13 +4123,10 @@ app.post('/api/check-contract-status', async (req, res) => {
         await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
         await page.waitForSelector(continueSel2, { visible: true, timeout: 20000 });
         console.log('[STEP] clicking password Continue');
-        await Promise.all([
-          page.click(continueSel2),
-          page.waitForNavigation({ waitUntil: 'networkidle2' }).catch(() => {})
-        ]);
+        await page.click(continueSel2);
 
-        console.log('[STEP] waiting for post-login settle');
-        await new Promise(r => setTimeout(r, 5000));
+        console.log('[STEP] waiting 15s for post-login settle');
+        await new Promise(r => setTimeout(r, 15000));
 
         console.log('[STEP] verifying login succeeded');
         const html2 = await page.content();
@@ -4038,7 +4142,7 @@ app.post('/api/check-contract-status', async (req, res) => {
     }
 
     // Small buffer before interacting
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
 
     // ─── STATUS CHECK ────────────────────────────────────────────────────────
     console.log('[STEP] clicking Lease menu');
@@ -4049,7 +4153,7 @@ app.post('/api/check-contract-status', async (req, res) => {
       const leaseMenu = [...document.querySelectorAll('a')].find(el => el.textContent.trim() === 'Lease');
       leaseMenu?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     });
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
 
     // Decide Offer vs Renewal
     const isLeaseOffer = contractNumber.includes('LO');
@@ -4291,7 +4395,7 @@ app.post('/api/contract-classify', async (req, res) => {
           messages: [
             {
               role: 'system',
-              content: 'You are a contract classification assistant. Always respond with valid JSON only. Do not include thinking, reasoning, or explanations. No <think> tags.'
+              content: 'You are a contract classification assistant. Always respond with valid JSON only.'
             },
             {
               role: 'user',
@@ -4300,21 +4404,19 @@ app.post('/api/contract-classify', async (req, res) => {
           ],
           temperature: 0.1,
           max_tokens: 500,
-          stream: false,
-          extra_body: {
-            chat_template_kwargs: {
-              enable_thinking: false
-            }
-          }
+          chat_template_kwargs: {"enable_thinking": false}
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
             'Content-Type': 'application/json'
           },
-          timeout: 60000 // 1 minute timeout
+          timeout: 0 // No timeout - wait indefinitely
         });
 
-        text = response.data.choices[0].message.content;
+        // Handle new API response format where content might be in reasoning_content
+        const messageContent = response.data.choices[0].message.content;
+        const reasoningContent = response.data.choices[0].message.reasoning_content;
+        text = messageContent || reasoningContent;
         console.log('[✅ Contract classification Lotus LLM API call successful]');
         break;
       } catch (fetchError) {
@@ -4495,11 +4597,11 @@ app.post('/api/meter-check', async (req, res) => {
     console.log('[Meter Check] Meter submenu clicked');
 
     // Wait & switch to bottom iframe
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
     const frameHandle = await popup.waitForSelector('iframe[name="frameBottom"]', { timeout: 20000 });
     const frame = await frameHandle.contentFrame();
    
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
 
     // Combined Unit ID + Building ID search
     console.log('[Meter Check] preparing combined Unit ID + Building ID search');
@@ -4526,7 +4628,7 @@ app.post('/api/meter-check', async (req, res) => {
       const btn = document.querySelector('a#panel_buttonSearch_bt');
       btn?.click();
     });
-    await new Promise(r => setTimeout(r, 3000));
+    await new Promise(r => setTimeout(r, 15000));
 
     // Scrape meter page content
     const utilityRaw = await frame.evaluate(() => document.body.innerText);
@@ -4554,36 +4656,24 @@ app.post('/api/meter-check', async (req, res) => {
         ],
         temperature: 0.1,
         max_tokens: 2000,
-        extra_body: {
-          chat_template_kwargs: {
-            enable_thinking: false
-          }
-        }
+        chat_template_kwargs: {"enable_thinking": false}
       }, {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${LOTUS_API_KEY}`
         },
-        timeout: 60000 // 1 minute timeout
+        timeout: 0 // No timeout - wait indefinitely
       });
 
-      const meterResponse = response.data.choices[0].message.content.trim();
+      // Handle new API response format where content might be in reasoning_content
+      const messageContent = response.data.choices[0].message.content;
+      const reasoningContent = response.data.choices[0].message.reasoning_content;
+      const meterResponse = (messageContent || reasoningContent).trim();
       console.log('[Meter Check] Lotus LLM response received');
 
       try {
-        // Clean the response to extract JSON if it's embedded in text
-        let cleanedResponse = meterResponse.trim();
-        
-        // If response starts with explanatory text, try to find JSON array
-        if (cleanedResponse.startsWith("Here's") || cleanedResponse.startsWith("Based on")) {
-          const jsonMatch = cleanedResponse.match(/\[[\s\S]*\]/);
-          if (jsonMatch) {
-            cleanedResponse = jsonMatch[0];
-          }
-        }
-        
-        // Remove markdown code fences if present
-        cleanedResponse = cleanedResponse.replace(/^```json\s*/i, '').replace(/```$/g, '');
+        // Use stripThinkTags to properly handle <think> tags and extract JSON
+        let cleanedResponse = stripThinkTags(meterResponse);
         
         console.log('[Meter Check] Attempting to parse:', cleanedResponse.substring(0, 200));
         meterValidation = JSON.parse(cleanedResponse);
@@ -4670,7 +4760,7 @@ app.post('/api/scrape-url-test', async (req, res) => {
       await page.click(continueSel2);
 
       await page.waitForNavigation({ waitUntil: 'networkidle2' }).catch(() => {});
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 10000));
 
       const html = await page.content();
       if (html.includes('Invalid login')) {
@@ -4699,7 +4789,7 @@ app.post('/api/scrape-url-test', async (req, res) => {
       return false;
     }, submenuText);
     if (!submenuClicked) throw new Error(`❌ Could not click ${submenuText}`);
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
 
     await page.waitForSelector('iframe[name="frameBottom"]', { timeout: 70000 });
     const iframeHandle = await page.$('iframe[name="frameBottom"]');
@@ -4715,7 +4805,7 @@ app.post('/api/scrape-url-test', async (req, res) => {
 
     await frame.waitForSelector('a#panel_buttonSearch_bt', { visible: true, timeout: 10000 });
     await frame.evaluate(() => document.querySelector('a#panel_buttonSearch_bt')?.click());
-    await new Promise(r => setTimeout(r, 3000));
+    await new Promise(r => setTimeout(r, 15000));
 
     const viewButton = await frame.$('input[src*="view-black-16.png"]');
     if (!viewButton) throw new Error('❌ View icon not found');
@@ -4740,7 +4830,7 @@ app.post('/api/scrape-url-test', async (req, res) => {
       '#panelSecurityDeposit_label',
       '#panelOneTimeCharge_label'
     ];
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 10000));
     for (const sel of panels) {
       try {
         const collapsed = await popup.$eval(sel, el => el.classList.contains('collapsible-panel-collapsed'));

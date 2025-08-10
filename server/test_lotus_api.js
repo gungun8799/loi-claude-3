@@ -10,6 +10,7 @@ const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
 async function testLotusAPI() {
   console.log('🧪 Testing Lotus LLM API availability...\n');
   
+  // Use the working format that disables thinking mode
   const testMessage = {
     model: 'default',
     messages: [
@@ -23,25 +24,18 @@ async function testLotusAPI() {
       }
     ],
     temperature: 0.1,
-    max_tokens: 100
+    max_tokens: 100,
+    chat_template_kwargs: {"enable_thinking": false}
   };
 
-  console.log('📡 Sending test request to Lotus LLM...');
+  console.log('📡 Sending test request to Lotus LLM (thinking mode disabled)...');
   console.log('URL:', LOTUS_LLM_URL);
   console.log('Request body:', JSON.stringify(testMessage, null, 2));
   
   try {
     const startTime = Date.now();
     
-    const response = await axios.post(LOTUS_LLM_URL, {
-      ...testMessage,
-      stream: false,
-      extra_body: {
-        chat_template_kwargs: {
-          enable_thinking: false
-        }
-      }
-    }, {
+    const response = await axios.post(LOTUS_LLM_URL, testMessage, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,
         'Content-Type': 'application/json'
@@ -55,22 +49,21 @@ async function testLotusAPI() {
     console.log('✅ SUCCESS: Lotus LLM API is working!');
     console.log('⏱️  Response time:', responseTime + 'ms');
     console.log('📊 Status code:', response.status);
-    console.log('📨 Response data:', JSON.stringify(response.data, null, 2));
+    
+    const content = response.data.choices[0].message.content;
+    console.log('📨 Contains <think> tags:', content.includes('<think>'));
+    console.log('💬 Message content:', content);
     
     // Check if response contains expected content
-    const content = response.data?.choices?.[0]?.message?.content;
-    if (content) {
-      console.log('💬 Message content:', content);
-      try {
-        const parsed = JSON.parse(content);
-        if (parsed.status === 'working') {
-          console.log('🎉 API responded correctly with expected JSON format!');
-        } else {
-          console.log('⚠️  API responded but not with expected content');
-        }
-      } catch (e) {
-        console.log('⚠️  API responded but content is not valid JSON');
+    try {
+      const parsed = JSON.parse(content);
+      if (parsed.status === 'working') {
+        console.log('🎉 API responded correctly with expected JSON format!');
+      } else {
+        console.log('⚠️  API responded but not with expected content');
       }
+    } catch (e) {
+      console.log('⚠️  API responded but content is not valid JSON');
     }
     
   } catch (error) {
@@ -82,32 +75,6 @@ async function testLotusAPI() {
       console.log('📊 HTTP Status:', error.response.status);
       console.log('📊 Status text:', error.response.statusText);
       console.log('📨 Response data:', error.response.data);
-      
-      // Specific error analysis
-      switch (error.response.status) {
-        case 503:
-          console.log('💡 Analysis: Service Unavailable (503) - Server is temporarily overloaded or down');
-          break;
-        case 502:
-          console.log('💡 Analysis: Bad Gateway (502) - Server received invalid response from upstream');
-          break;
-        case 504:
-          console.log('💡 Analysis: Gateway Timeout (504) - Server took too long to respond');
-          break;
-        case 401:
-          console.log('💡 Analysis: Unauthorized (401) - API key may be invalid');
-          break;
-        case 429:
-          console.log('💡 Analysis: Too Many Requests (429) - Rate limit exceeded');
-          break;
-        default:
-          console.log('💡 Analysis: HTTP error', error.response.status);
-      }
-    } else if (error.request) {
-      console.log('💡 Analysis: Network error - could not reach the server');
-      console.log('Request details:', error.request);
-    } else {
-      console.log('💡 Analysis: Request configuration error');
     }
   }
   
