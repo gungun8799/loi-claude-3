@@ -24,7 +24,7 @@ FOR WEB SOURCES (Simplicity system):
 Required fields:
 "Lease Type" - Check section "4. ค่าเช่าและบริการ" to determine if payment condition is "Permanent Fixed" or not
 
-"Lease property tax rate" - Check for formats like "PTS - PT Standard", "PT - MALL", or numbers "10", "12.5"
+"Lease property tax rate" - **PDF PATTERNS:** Look for "ภาษีที่ดินและสิ่งปลูกสร้าง ในอัตราร้อยละ" followed by number. Extract the percentage value. **WEB PATTERNS:** Check for formats like "PTS - PT Standard", "PT - MALL", or numeric values
 
 "Monthly charge" - Output "Yes" or "No"
 
@@ -44,8 +44,8 @@ Year-by-Year Contract Details (ONLY extract years that exist in contract duratio
 "Year 1 : Contract Start date" - For web: use Proposed lease commencement date
 "Year 1 : Contract End date" - For web: calculate start date + 1 year - 1 day
 "Year 1 : Charge Type" - From section "4.ค่าเช่าและค่าบริการ" if "Fixed rate" or "Not Fixed rate"
-"Year 1 : Monthly Amount of rent" - **WEB:** Use main "Monthly Rent" amount (THB), NOT per-sqm rates
-"Year 1 : Monthly Amount of service" - **WEB:** Use main "Service Charge" amount (THB), NOT per-sqm rates
+"Year 1 : Monthly Amount of rent" - **PDF PATTERNS:** Look for "ค่าเช่า" followed by amount and "ต่อเดือน". Extract the numeric value. **WEB:** Use main "Monthly Rent" amount (THB), NOT per-sqm rates
+"Year 1 : Monthly Amount of service" - **PDF PATTERNS:** Look for "ค่าบริการ" followed by amount and "ต่อเดือน". Extract the numeric value. **WEB:** Use main "Service Charge" amount (THB), NOT per-sqm rates
 
 "Year 2 : Contract Start date" - For web: Year 1 end date + 1 day (ONLY if contract duration > 1 year)
 "Year 2 : Contract End date" - For web: Year 2 start date + 1 year - 1 day
@@ -59,8 +59,8 @@ Year-by-Year Contract Details (ONLY extract years that exist in contract duratio
 "Year 3 : Monthly Amount of rent" - **SMART ALLOCATION:** Use Year 1 amount unless explicitly different in contract
 "Year 3 : Monthly Amount of service" - **SMART ALLOCATION:** Use Year 1 amount unless explicitly different in contract
 
-"Total Rent Deposits" - Total rental deposit amount
-"Total Service Deposits" - Total service deposit amount
+"Total Rent Deposits" - **PDF PATTERNS:** Look for "เงินประกันการเช่าจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Total rental deposit amount
+"Total Service Deposits" - **PDF PATTERNS:** Look for "เงินประกันการบริการจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Total service deposit amount
 
 **CRITICAL**: You MUST return a complete JSON object containing ALL the fields listed above. Do not return partial results or skip fields. If a field cannot be determined, use "NULL" as the value.
 

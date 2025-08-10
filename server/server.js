@@ -7,12 +7,13 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import admin from 'firebase-admin';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+// Removed Gemini - using Lotus LLM only
 import puppeteer from 'puppeteer';
 import xlsx from 'xlsx';
 import { v4 as uuidv4 } from 'uuid';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
+import axios from 'axios';
 
 // at the top of your file
 // either of these:
@@ -32,35 +33,73 @@ function stripThinkTags(response) {
   // First, remove properly closed <think>...</think> tags
   let cleaned = response.replace(/<think>[\s\S]*?<\/think>/gi, '');
   
-  // Handle unclosed think tags more aggressively
+  // Handle unclosed think tags more intelligently
   if (cleaned.includes('<think>')) {
     console.log('[DEBUG stripThinkTags] Found unclosed think tag');
     
-    // Find the position of the unclosed <think> tag
-    const thinkPos = cleaned.indexOf('<think>');
-    if (thinkPos !== -1) {
-      // Remove everything from <think> onwards, then try to find JSON in the remaining text
-      const beforeThink = cleaned.substring(0, thinkPos);
-      const afterThink = cleaned.substring(thinkPos);
-      
-      // Try to extract JSON from the content after <think>
-      const jsonFromAfterThink = extractValidJson(afterThink);
-      if (jsonFromAfterThink) {
-        console.log('[DEBUG stripThinkTags] Found JSON after unclosed think tag');
-        cleaned = beforeThink + jsonFromAfterThink;
-      } else {
-        // If no JSON found after think, try before think
-        const jsonFromBeforeThink = extractValidJson(beforeThink);
-        if (jsonFromBeforeThink) {
-          console.log('[DEBUG stripThinkTags] Found JSON before unclosed think tag');
-          cleaned = jsonFromBeforeThink;
-        } else {
-          // Last resort: remove everything from <think> onwards
-          console.log('[DEBUG stripThinkTags] Removing everything from <think> onwards');
-          cleaned = beforeThink.trim();
+    // Try multiple strategies to extract JSON from content with unclosed think tags
+    let bestResult = null;
+    
+    // Strategy 1: Try to extract JSON from the full text (ignoring think tags)
+    const jsonFromFull = extractValidJson(cleaned);
+    if (jsonFromFull) {
+      console.log('[DEBUG stripThinkTags] Found JSON in full text despite think tags');
+      bestResult = jsonFromFull;
+    } else {
+      // Strategy 2: Remove the unclosed think tag and everything inside it
+      const thinkPos = cleaned.indexOf('<think>');
+      if (thinkPos !== -1) {
+        const beforeThink = cleaned.substring(0, thinkPos);
+        const afterThinkContent = cleaned.substring(thinkPos);
+        
+        // Find where the actual content resumes after the think tag
+        // Look for common JSON start patterns after <think>
+        const jsonStartPatterns = [/\[/, /\{/, /```json\s*\[/, /```json\s*\{/];
+        let afterThinkStart = -1;
+        
+        for (const pattern of jsonStartPatterns) {
+          const match = afterThinkContent.search(pattern);
+          if (match !== -1) {
+            afterThinkStart = thinkPos + match;
+            break;
+          }
+        }
+        
+        if (afterThinkStart !== -1) {
+          // Found potential JSON after the think tag
+          const afterThink = cleaned.substring(afterThinkStart);
+          const jsonFromAfter = extractValidJson(afterThink);
+          if (jsonFromAfter) {
+            console.log('[DEBUG stripThinkTags] Found JSON after unclosed think tag');
+            bestResult = beforeThink + jsonFromAfter;
+          }
+        }
+        
+        // Strategy 3: Try to find JSON before the think tag
+        if (!bestResult) {
+          const jsonFromBefore = extractValidJson(beforeThink);
+          if (jsonFromBefore) {
+            console.log('[DEBUG stripThinkTags] Found JSON before unclosed think tag');
+            bestResult = jsonFromBefore;
+          }
+        }
+        
+        // Strategy 4: If all else fails, try to preserve as much content as possible
+        if (!bestResult) {
+          // Don't just remove everything after <think> - try to preserve non-think content
+          const contentWithoutThinkTag = cleaned.replace(/<think>/g, '').trim();
+          if (contentWithoutThinkTag.length > 10) { // Only if we have substantial content
+            console.log('[DEBUG stripThinkTags] Preserving content after removing think tag');
+            bestResult = contentWithoutThinkTag;
+          } else {
+            console.log('[DEBUG stripThinkTags] Last resort: removing everything from <think> onwards');
+            bestResult = beforeThink.trim();
+          }
         }
       }
     }
+    
+    cleaned = bestResult || cleaned;
   }
   
   // Try to extract valid JSON using bracket/brace counting from the entire cleaned text
@@ -266,6 +305,10 @@ const __dirname = dirname(__filename);
 const browserSessions = new Map();
 // Env and Express setup
 dotenv.config();
+
+// Lotus LLM Configuration
+const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
+const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
 const app = express();
 const upload = multer({ dest: 'uploads/' });
 app.use(cors());
@@ -402,10 +445,9 @@ admin.initializeApp({
 const db = admin.firestore();
 const bucket = admin.storage().bucket();
 
-// Vision + Gemini
+// Vision + Lotus LLM
 const visionClient = new ImageAnnotatorClient();
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+// Remove Gemini - using Lotus LLM only
 
 app.post('/api/extract-text-only', upload.single('file'), async (req, res) => {
   console.log('Incoming request to /api/extract-text-only');
@@ -560,59 +602,74 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
     fs.unlinkSync(localFilePath);
   }
 
-  // === Gemini Processing ===
+  // === Lotus LLM Processing ===
   const finalPrompt = `${promptTemplate}\n\nText:\n${combinedText}`;
   
-  let geminiText;
+  let lotusText;
   const maxRetries = 3;
   
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const geminiRes = await model.generateContent({
-        contents: [{ parts: [{ text: finalPrompt }] }],
-        generationConfig: {
-          temperature: 0.1,        // 🔽 Lower = less hallucination
-          topK: 1,
-          topP: 0.8,
-          maxOutputTokens: 5000
-        }
+      const response = await axios.post(LOTUS_LLM_URL, {
+        model: 'default',
+        messages: [
+          { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+          { role: 'user', content: finalPrompt }
+        ],
+        temperature: 0.1,
+        max_tokens: 5000,
+        chat_template_kwargs: { enable_thinking: true }
+      }, {
+        headers: {
+          'Authorization': `Bearer ${LOTUS_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 30000
       });
-      geminiText = await geminiRes.response.text();
+      
+      lotusText = response.data.choices[0].message.content;
       
       // Strip think tags first
-      geminiText = stripThinkTags(geminiText);
+      lotusText = stripThinkTags(lotusText);
       
       // Check if response is JSON-like
-      if (geminiText && !geminiText.trim().includes('{') && !geminiText.trim().includes('[')) {
-        console.error('[⚠️ Gemini returned plain text instead of JSON, retrying...]');
-        console.error('[📝 Response preview]:', geminiText.substring(0, 200));
+      if (lotusText && !lotusText.trim().includes('{') && !lotusText.trim().includes('[')) {
+        console.error('[⚠️ Lotus LLM returned plain text instead of JSON, retrying...]');
+        console.error('[📝 Response preview]:', lotusText.substring(0, 200));
         
         if (attempt === maxRetries) {
-          throw new Error('Gemini consistently returning plain text instead of JSON');
+          throw new Error('Lotus LLM consistently returning plain text instead of JSON');
         }
         
         // Add explicit JSON instruction to prompt for retry
         const retryPrompt = `${finalPrompt}\n\nIMPORTANT: Return ONLY valid JSON format, no explanatory text.`;
-        const retryRes = await model.generateContent({
-          contents: [{ parts: [{ text: retryPrompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            topK: 1,
-            topP: 0.8,
-            maxOutputTokens: 5000
-          }
+        const retryResponse = await axios.post(LOTUS_LLM_URL, {
+          model: 'default',
+          messages: [
+            { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+            { role: 'user', content: retryPrompt }
+          ],
+          temperature: 0.1,
+          max_tokens: 5000,
+          chat_template_kwargs: { enable_thinking: true }
+        }, {
+          headers: {
+            'Authorization': `Bearer ${LOTUS_API_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 30000
         });
-        geminiText = stripThinkTags(await retryRes.response.text());
+        lotusText = stripThinkTags(retryResponse.data.choices[0].message.content);
       }
       
-      console.log('[✅ PDF extraction Gemini API call successful]');
+      console.log('[✅ PDF extraction Lotus LLM API call successful]');
       break;
     } catch (fetchError) {
       console.warn(`[⚠️ PDF extraction attempt ${attempt}/${maxRetries} failed]`, fetchError.message);
       
       if (attempt === maxRetries) {
         console.error('[❌ All PDF extraction attempts failed]');
-        throw new Error(`PDF extraction Gemini API failed after ${maxRetries} attempts: ${fetchError.message}`);
+        throw new Error(`PDF extraction Lotus LLM API failed after ${maxRetries} attempts: ${fetchError.message}`);
       }
       
       // Wait before retry (exponential backoff)
@@ -626,7 +683,7 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
   let docId = 'unknown';
   try {
     // Use robust JSON cleaning similar to autoProcessor.js
-    const cleaned = cleanGeminiJson(geminiText);
+    const cleaned = cleanLotusJson(lotusText);
     const parsed = JSON.parse(cleaned);
     if (parsed["Contract Number"]) {
       docId = parsed["Contract Number"].trim().replace(/\//g, '_');
@@ -635,8 +692,8 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
     console.warn('[Firestore Save] Failed to extract contract number:', err.message);
   }
 
-  // Helper function for cleaning Gemini JSON responses
-  function cleanGeminiJson(raw) {
+  // Helper function for cleaning Lotus LLM JSON responses
+  function cleanLotusJson(raw) {
     try {
       if (!raw) return '{}';
   
@@ -682,10 +739,19 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
   
       // Remove trailing commas before closing braces/brackets
       cleaned = cleaned.replace(/,\s*}/g, '}').replace(/,\s*]/g, ']');
+      
+      // Fix NULL values - convert uppercase NULL to lowercase null for valid JSON
+      cleaned = cleaned.replace(/:\s*NULL(\s*[,}\]])/g, ': null$1');
+      
+      // Also handle NULL in arrays and other contexts
+      cleaned = cleaned.replace(/\[\s*NULL\s*\]/g, '[null]');
+      cleaned = cleaned.replace(/,\s*NULL\s*,/g, ', null,');
+      cleaned = cleaned.replace(/,\s*NULL\s*}/g, ', null}');
+      cleaned = cleaned.replace(/,\s*NULL\s*]/g, ', null]');
   
       return cleaned;
     } catch (err) {
-      console.error('[cleanGeminiJson] ERROR:', err.message);
+      console.error('[cleanLotusJson] ERROR:', err.message);
       return raw;
     }
   }
@@ -694,12 +760,12 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
   await db.collection('vision_results').doc(docId).set({
     timestamp: new Date(),
     extracted_text: combinedText,
-    gemini_response: geminiText,
+    lotus_response: lotusText,
     prompt_key: promptKey,
   });
 
   console.log(`[📤 Firebase] Document saved as ID: ${docId}`);
-  res.json({ success: true, text: combinedText, geminiOutput: geminiText });
+  res.json({ success: true, text: combinedText, lotusOutput: lotusText });
 });
 
 // ===== NEW SEQUENTIAL PROCESSING ENDPOINTS =====
@@ -810,7 +876,7 @@ app.post('/api/extract-text-sequential', upload.array('files'), async (req, res)
     await db.collection('vision_results').doc(docId).set({
       timestamp: new Date(),
       extracted_text: combinedText,
-      gemini_response: JSON.stringify(extractedData, null, 2),
+      lotus_response: JSON.stringify(extractedData, null, 2),
       prompt_key: `sequential_${contractType}`,
       processing_method: 'sequential'
     });
@@ -819,7 +885,7 @@ app.post('/api/extract-text-sequential', upload.array('files'), async (req, res)
     res.json({ 
       success: true, 
       text: combinedText, 
-      geminiOutput: JSON.stringify(extractedData, null, 2),
+      lotusOutput: JSON.stringify(extractedData, null, 2),
       extractedData: extractedData,
       processingMethod: 'sequential'
     });
@@ -1058,8 +1124,7 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
               }
             ],
             temperature: 0.1,
-            max_tokens: 2000,
-            chat_template_kwargs: {"enable_thinking": false}
+            max_tokens: 2000
           }, {
             headers: {
               'Content-Type': 'application/json',
@@ -1075,7 +1140,9 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
           console.log('[Sequential Meter Validation] Lotus LLM response:', meterResponse);
 
           try {
-            meterValidation = JSON.parse(meterResponse);
+            // Use stripThinkTags to properly handle <think> tags and extract JSON
+            const cleanedResponse = stripThinkTags(meterResponse);
+            meterValidation = JSON.parse(cleanedResponse);
             console.log('[Sequential Meter Validation] parsed successfully');
           } catch (parseErr) {
             console.error('[Sequential Meter Validation] parse error:', parseErr.message);
@@ -1097,7 +1164,7 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
       timestamp: new Date(),
       contract_number: contractId,
       web_extracted: scrapedText,
-      gemini_output: JSON.stringify(extractedData, null, 2),
+      lotus_output: JSON.stringify(extractedData, null, 2),
       processing_method: 'sequential',
       popup_url: popup.url()
     };
@@ -1113,7 +1180,7 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
     const responseData = {
       success: true,
       raw: scrapedText,
-      geminiOutput: JSON.stringify(extractedData, null, 2),
+      lotusOutput: JSON.stringify(extractedData, null, 2),
       extractedData: extractedData,
       processingMethod: 'sequential',
       popupUrl: popup.url()
@@ -1233,37 +1300,44 @@ app.post('/api/process-sheet', async (req, res) => {
     const jsonString = JSON.stringify(jsonData, null, 2);
 
     const finalPrompt = `${promptTemplate}\n\nData:\n${jsonString}`;
-    const geminiRes = await model.generateContent({
-  contents: [{ parts: [{ text: finalPrompt }] }],
-  generationConfig: {
-    temperature: 0.1,        // 🔽 Lower = less hallucination
-    topK: 1,
-    topP: 0.8,
-    maxOutputTokens: 5000
-  }
-});
-    const geminiText = stripThinkTags(await geminiRes.response.text());
+    const response = await axios.post(LOTUS_LLM_URL, {
+      model: 'default',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+        { role: 'user', content: finalPrompt }
+      ],
+      temperature: 0.1,
+      max_tokens: 5000,
+      chat_template_kwargs: { enable_thinking: true }
+    }, {
+      headers: {
+        'Authorization': `Bearer ${LOTUS_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+    const lotusText = stripThinkTags(response.data.choices[0].message.content);
 
     // Attempt to extract Contract Number
     let contractId = 'unknown_excel_id';
     try {
-      const match = geminiText.match(/"Contract Number"\s*:\s*"([^"]+)"/);
+      const match = lotusText.match(/"Contract Number"\s*:\s*"([^"]+)"/);
       if (match) contractId = match[1].replace(/\//g, '_');
       console.log('[📄 Excel Contract ID]', contractId);
     } catch (err) {
-      console.warn('[⚠️ Could not extract contract number from Excel Gemini]', err.message);
+      console.warn('[⚠️ Could not extract contract number from Excel Lotus]', err.message);
     }
 
     await db.collection('excel_results').doc(contractId).set({
       timestamp: new Date(),
       raw_data: jsonString,
-      gemini_response: geminiText,
+      lotus_response: lotusText,
       prompt_key: promptKey,
     });
 
     fs.unlinkSync(filePath);
 
-    res.json({ success: true, table: jsonData, geminiOutput: geminiText });
+    res.json({ success: true, table: jsonData, lotusOutput: lotusText });
   } catch (err) {
     console.error('Error in /api/process-sheet:', err);
     res.status(500).json({ message: 'Error processing sheet', error: err.message });
@@ -1504,7 +1578,7 @@ app.post('/api/scrape-url', async (req, res) => {
       const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
       const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
       
-      let geminiText;
+      let lotusText;
       const maxRetries = 3;
       
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -1525,7 +1599,6 @@ app.post('/api/scrape-url', async (req, res) => {
             ],
             temperature: 0.1,
             max_tokens: 5000,
-            chat_template_kwargs: {"enable_thinking": false}
           }, {
             headers: {
               'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -1537,7 +1610,7 @@ app.post('/api/scrape-url', async (req, res) => {
           // Handle new API response format where content might be in reasoning_content
           const messageContent = response.data.choices[0].message.content;
           const reasoningContent = response.data.choices[0].message.reasoning_content;
-          geminiText = stripThinkTags(messageContent || reasoningContent);
+          lotusText = stripThinkTags(messageContent || reasoningContent);
           console.log('[✅ Lotus LLM web scraping successful]');
           break;
         } catch (fetchError) {
@@ -1561,16 +1634,16 @@ app.post('/api/scrape-url', async (req, res) => {
       let tenantType = '';
 
       try {
-        const match = geminiText.match(/"Contract Number"\s*:\s*"([^"]+)"/);
+        const match = lotusText.match(/"Contract Number"\s*:\s*"([^"]+)"/);
         if (match) contractId = match[1].replace(/\//g, '_');
 
-        const leaseTypeMatch = geminiText.match(/"Lease Type"\s*:\s*"([^"]+)"/);
+        const leaseTypeMatch = lotusText.match(/"Lease Type"\s*:\s*"([^"]+)"/);
         if (leaseTypeMatch) leaseType = leaseTypeMatch[1];
 
-        const workflowStatusMatch = geminiText.match(/"Workflow status"\s*:\s*"([^"]+)"/);
+        const workflowStatusMatch = lotusText.match(/"Workflow status"\s*:\s*"([^"]+)"/);
         if (workflowStatusMatch) workflowStatus = workflowStatusMatch[1];
 
-        const tenantTypeMatch = geminiText.match(/"Tenant Type"\s*:\s*"([^"]+)"/);
+        const tenantTypeMatch = lotusText.match(/"Tenant Type"\s*:\s*"([^"]+)"/);
         if (tenantTypeMatch) tenantType = tenantTypeMatch[1];
 
         console.log('[📄 Scrape Contract ID]', contractId, '[Lease Type]', leaseType, '[Workflow Status]', workflowStatus);
@@ -1582,7 +1655,7 @@ app.post('/api/scrape-url', async (req, res) => {
         timestamp: new Date(),
         contract_number: contractId,
         web_extracted: scrapedText,
-        gemini_output: geminiText, // ✅ ADD THIS
+        lotus_output: lotusText, // ✅ ADD THIS
         lease_type: leaseType,
         workflow_status: workflowStatus,
         tenant_type: tenantType,
@@ -1593,7 +1666,7 @@ app.post('/api/scrape-url', async (req, res) => {
       res.json({ 
         success: true,
         raw: scrapedText,
-        geminiOutput: geminiText,
+        lotusOutput: lotusText,
         popupUrl
       });
     }
@@ -1847,7 +1920,7 @@ app.get('/api/prompts', (req, res) => {
   });
 });
 
-// === Endpoint: Fetch latest gemini_response for selected sources ===
+// === Endpoint: Fetch latest lotus_response for selected sources ===
 app.post('/api/fetch-latest-json', async (req, res) => {
   const { sources } = req.body;
   const collectionMap = {
@@ -1873,14 +1946,14 @@ app.post('/api/fetch-latest-json', async (req, res) => {
         const doc = snapshot.docs[0].data();
         console.log(`[Firebase doc for ${src}]`, doc);  // Log the full doc to check the structure
 
-        // Check if gemini_response exists
-        let geminiResponse = doc.gemini_response || '';  // Default to an empty string if missing
-        if (!geminiResponse) {
-          console.warn(`[Firebase] No gemini_response found for source: ${src}`);
+        // Check if lotus_response exists
+        let lotusResponse = doc.lotus_response || '';  // Default to an empty string if missing
+        if (!lotusResponse) {
+          console.warn(`[Firebase] No lotus_response found for source: ${src}`);
         }
 
         // Clean and trim the response
-        let cleaned = geminiResponse.trim();
+        let cleaned = lotusResponse.trim();
         cleaned = cleaned.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
         results[src] = cleaned;
         console.log(`[Firebase Cleaned] ${src}: ${cleaned}`);
@@ -1960,8 +2033,8 @@ function getFallbackComparisonFields(category) {
 }
 
 // === Existing Gemini Compare Endpoint ===
-app.post('/api/gemini-compare', async (req, res) => {
-  console.log('[👁️ HIT /api/gemini-compare]')
+app.post('/api/lotus-compare', async (req, res) => {
+  console.log('[👁️ HIT /api/lotus-compare]')
   const { formattedSources, promptKey = 'LOI_permanent_fixed_fields', contractNumber, contractType: requestContractType } = req.body;
 
   try {
@@ -2022,8 +2095,7 @@ app.post('/api/gemini-compare', async (req, res) => {
             }
           ],
           temperature: 0.1,
-          max_tokens: 4000, // Further increased for complete field lists
-          chat_template_kwargs: {"enable_thinking": false}
+          max_tokens: 4000 // Further increased for complete field lists
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -2445,7 +2517,6 @@ app.post('/api/validate-modular', async (req, res) => {
           ],
           temperature: 0.1,
           max_tokens: 6000, // Further increased for complex validation responses
-          chat_template_kwargs: {"enable_thinking": false}
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -2598,28 +2669,28 @@ Data excerpt: ${shortenedData}
 
 Return JSON array format: [{"field":"name","value":"extracted_value","valid":true/false,"reason":"brief_reason"}]`;
 
-            // Retry with better token limits to get meaningful results
+            // Retry with MINIMAL settings for maximum speed and reliability
             const retryResponse = await axios.post(LOTUS_LLM_URL, {
               model: 'default',
               messages: [
                 {
                   role: 'system',
-                  content: 'Extract and validate specific fields. Return ONLY valid JSON array. Be concise but accurate.'
+                  content: 'Return ONLY valid JSON array. Be very concise.'
                 },
                 {
                   role: 'user',
                   content: shortenedPrompt
                 }
               ],
-              temperature: 0.1,
-              max_tokens: 2000, // Increased to 2000 for better results
-              chat_template_kwargs: {"enable_thinking": false}
-            }, {
+              temperature: 0.0, // Deterministic for speed
+              max_tokens: 1000, // Reduced for faster response
+              chat_template_kwargs: {"enable_thinking": false} // Disable thinking for fast retry
+              }, {
               headers: {
                 'Authorization': `Bearer ${LOTUS_API_KEY}`,
                 'Content-Type': 'application/json'
               },
-              timeout: 60000 // 60 second timeout instead of infinite
+              timeout: 30000 // Reduced to 30 seconds for faster retry
             });
             
             const retryResult = stripThinkTags(retryResponse.data.choices[0].message.content);
@@ -2838,19 +2909,34 @@ app.post('/api/web-validate', async (req, res) => {
     const promptTemplate = fs.readFileSync(promptFilePath, 'utf8');
     const finalPrompt = `${promptTemplate}\n\nExtracted Data:\n${JSON.stringify(extractedData, null, 2)}`;
 
-    console.log('[Web Validation] sending to Gemini');
-    const gemRes = await model.generateContent(finalPrompt);
-    let gemText = (await gemRes.response.text()).trim();
-    if (gemText.startsWith('```json')) gemText = gemText.slice(7);
-    if (gemText.endsWith('```'))      gemText = gemText.slice(0, -3);
+    console.log('[Web Validation] sending to Lotus LLM');
+    const response = await axios.post(LOTUS_LLM_URL, {
+      model: 'default',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that validates information and returns only valid JSON arrays.' },
+        { role: 'user', content: finalPrompt }
+      ],
+      temperature: 0.1,
+      max_tokens: 5000,
+      chat_template_kwargs: { enable_thinking: true }
+    }, {
+      headers: {
+        'Authorization': `Bearer ${LOTUS_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+    let lotusText = stripThinkTags(response.data.choices[0].message.content).trim();
+    if (lotusText.startsWith('```json')) lotusText = lotusText.slice(7);
+    if (lotusText.endsWith('```'))      lotusText = lotusText.slice(0, -3);
 
     let parsedResult;
     try {
-      parsedResult = JSON.parse(gemText);
+      parsedResult = JSON.parse(lotusText);
       if (!Array.isArray(parsedResult)) throw new Error('Expected an array');
     } catch (err) {
       console.error('[Web Validation] parse error', err);
-      return res.status(500).json({ message: 'Failed to parse Gemini output', raw: gemText });
+      return res.status(500).json({ message: 'Failed to parse Lotus output', raw: lotusText });
     }
     console.log('[Web Validation] parsed result:', parsedResult);
 
@@ -2975,8 +3061,7 @@ console.log('[Utility] scraped raw after combined search:', utilityRaw);
                   content: meterPrompt
                 }
               ],
-              chat_template_kwargs: {"enable_thinking": false}
-            }, {
+              }, {
               headers: {
                 'Authorization': `Bearer ${LOTUS_API_KEY}`,
                 'Content-Type': 'application/json'
@@ -2988,6 +3073,10 @@ console.log('[Utility] scraped raw after combined search:', utilityRaw);
             const messageContent = response.data.choices[0].message.content;
             const reasoningContent = response.data.choices[0].message.reasoning_content;
             let mText = (messageContent || reasoningContent).trim();
+            
+            // Use stripThinkTags to properly handle <think> tags and extract JSON
+            mText = stripThinkTags(mText);
+            
             if (mText.startsWith('```json')) mText = mText.slice(7);
             if (mText.endsWith('```')) mText = mText.slice(0, -3);
 
@@ -3279,33 +3368,40 @@ app.post('/api/validate-document', async (req, res) => {
       );
     }
 
-    // === 5) Final Gemini prompt and send to Gemini ===
+    // === 5) Final Lotus LLM prompt and send to Lotus LLM ===
     const finalPrompt =
       `${modifiedPromptTemplate}\n\nExtracted Data:\n${JSON.stringify(extractedData, null, 2)}`;
 
-    const geminiRes = await model.generateContent({
-  contents: [{ parts: [{ text: finalPrompt }] }],
-  generationConfig: {
-    temperature: 0.1,        // 🔽 Lower = less hallucination
-    topK: 1,
-    topP: 0.8,
-    maxOutputTokens: 5000
-  }
-});
-    let geminiText = (await geminiRes.response.text()).trim();
+    const response = await axios.post(LOTUS_LLM_URL, {
+      model: 'default',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that validates information and returns only valid JSON.' },
+        { role: 'user', content: finalPrompt }
+      ],
+      temperature: 0.1,
+      max_tokens: 5000,
+      chat_template_kwargs: { enable_thinking: true }
+    }, {
+      headers: {
+        'Authorization': `Bearer ${LOTUS_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+    let lotusText = stripThinkTags(response.data.choices[0].message.content).trim();
 
     // === 6) Strip any ```json fences if present ===
-    if (geminiText.startsWith('```json')) {
-      geminiText = geminiText.slice(7);
+    if (lotusText.startsWith('```json')) {
+      lotusText = lotusText.slice(7);
     }
-    if (geminiText.endsWith('```')) {
-      geminiText = geminiText.slice(0, -3);
+    if (lotusText.endsWith('```')) {
+      lotusText = lotusText.slice(0, -3);
     }
-    geminiText = geminiText.trim();
+    lotusText = lotusText.trim();
 
-    // === 7) Return deposit-check, tax-check, and Gemini result ===
+    // === 7) Return deposit-check, tax-check, and Lotus result ===
     return res.json({
-      validation: geminiText,
+      validation: lotusText,
       depositCheck: req.depositValidation,
       taxCheck: req.taxValidation
     });
@@ -3491,13 +3587,19 @@ app.post('/api/save-compare-result', async (req, res) => {
   const {
     contractNumber,
     compareResult,
-    pdfGemini,
-    webGemini,
+    pdfLotus,
+    webLotus,
+    pdfGemini, // Keep for backwards compatibility
+    webGemini, // Keep for backwards compatibility
     validationResult,
     webValidationResult, // ✅ Add missing web validation field
     meterValidationResult, // ✅ Add missing meter validation field
     popupUrl // ✅ New field added
   } = req.body;
+  
+  // Support both old and new field names
+  const pdfData = pdfLotus || pdfGemini;
+  const webData = webLotus || webGemini;
 
   if (!contractNumber) {
     return res.status(400).json({ message: 'Missing contractNumber' });
@@ -3508,8 +3610,8 @@ app.post('/api/save-compare-result', async (req, res) => {
     console.log('[Debug] Incoming save payload:', {
       contractNumber,
       compareResult: compareResult ? 'present' : 'missing',
-      pdfGemini: pdfGemini ? 'present' : 'missing',
-      webGemini: webGemini ? 'present' : 'missing',
+      pdfData: pdfData ? 'present' : 'missing',
+      webData: webData ? 'present' : 'missing',
       validationResult: Array.isArray(validationResult) ? `${validationResult.length} items` : 'missing',
       webValidationResult: Array.isArray(webValidationResult) ? `${webValidationResult.length} items` : 'missing',
       meterValidationResult: Array.isArray(meterValidationResult) ? `${meterValidationResult.length} items` : (meterValidationResult ? 'present but not array' : 'missing'),
@@ -3524,8 +3626,8 @@ app.post('/api/save-compare-result', async (req, res) => {
     await db.collection('compare_result').doc(docId).set({
       timestamp: new Date(),
       contract_number: contractNumber,
-      pdf_extracted: pdfGemini,
-      web_extracted: webGemini,
+      pdf_extracted: pdfData,
+      web_extracted: webData,
       compare_result: compareResult,
       validation_result: validationResult,
       web_validation_result: webValidationResult, // ✅ Save web validation data
@@ -3543,9 +3645,9 @@ app.post('/api/save-compare-result', async (req, res) => {
 
 app.post('/api/save-extracted-data', async (req, res) => {
   try {
-    const { contractNumber, geminiOutput, pdfData } = req.body;
+    const { contractNumber, lotusOutput, pdfData } = req.body;
 
-    if (!contractNumber || !geminiOutput) {
+    if (!contractNumber || !lotusOutput) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
 
@@ -3553,7 +3655,7 @@ app.post('/api/save-extracted-data', async (req, res) => {
     const docId = contractNumber.replace(/\//g, '_');
     await db.collection('extracted_data').doc(docId).set({
       contractNumber,
-      geminiOutput,
+      lotusOutput,
       pdfData,
       timestamp: new Date(),
     });
@@ -3670,20 +3772,27 @@ app.post('/api/web-validate', async (req, res) => {
     const promptTemplate = fs.readFileSync(promptFilePath, 'utf8');
     const finalPrompt = `${promptTemplate}\n\nExtracted Data:\n${JSON.stringify(extractedData, null, 2)}`;
 
-    // === Send to Gemini ===
-    const geminiRes = await model.generateContent({
-  contents: [{ parts: [{ text: finalPrompt }] }],
-  generationConfig: {
-    temperature: 0.1,        // 🔽 Lower = less hallucination
-    topK: 1,
-    topP: 0.8,
-    maxOutputTokens: 5000
-  }
-});
-    const geminiText = stripThinkTags(await geminiRes.response.text());
+    // === Send to Lotus LLM ===
+    const response = await axios.post(LOTUS_LLM_URL, {
+      model: 'default',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that validates information and returns only valid JSON.' },
+        { role: 'user', content: finalPrompt }
+      ],
+      temperature: 0.1,
+      max_tokens: 5000,
+      chat_template_kwargs: { enable_thinking: true }
+    }, {
+      headers: {
+        'Authorization': `Bearer ${LOTUS_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+    const lotusText = stripThinkTags(response.data.choices[0].message.content);
 
-    // === Clean Gemini output ===
-    let cleaned = geminiText.trim();
+    // === Clean Lotus output ===
+    let cleaned = lotusText.trim();
     if (cleaned.startsWith('```json')) cleaned = cleaned.slice(7);
     if (cleaned.endsWith('```')) cleaned = cleaned.slice(0, -3);
 
@@ -3695,7 +3804,7 @@ app.post('/api/web-validate', async (req, res) => {
       }
     } catch (err) {
       console.error('[❌ Web Validation Parsing Error]', err);
-      return res.status(500).json({ message: 'Failed to parse Gemini web validation output', raw: geminiText });
+      return res.status(500).json({ message: 'Failed to parse Lotus web validation output', raw: lotusText });
     }
 
     // === Save to Firebase ===
@@ -3853,7 +3962,7 @@ app.post('/api/process-sharepoint-folder', async (req, res) => {
 
 
 import { processOneContract } from './autoProcessor.js';
-import axios from 'axios';  // To call the /api/check-file-exists endpoint
+// axios already imported at top of file
 import SequentialProcessor from './sequentialProcessor.js';
 import PromptManager from './promptManager.js';
 
@@ -4403,8 +4512,7 @@ app.post('/api/contract-classify', async (req, res) => {
             }
           ],
           temperature: 0.1,
-          max_tokens: 500,
-          chat_template_kwargs: {"enable_thinking": false}
+          max_tokens: 1500, // Increased for thinking mode responses
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -4460,13 +4568,53 @@ app.post('/api/contract-classify', async (req, res) => {
 
     // Handle successful LLM response
     if (text) {
+      console.log('[Contract Classification] Original LLM response length:', text.length);
+      console.log('[Contract Classification] Original LLM response preview:', text.substring(0, 300));
+      
+      // First strip think tags
+      const cleanedText = stripThinkTags(text);
+      console.log('[Contract Classification] After stripThinkTags length:', cleanedText.length);
+      
       // Clean and parse LLM response
-      let raw = text.trim();
-      if (raw.startsWith('```json')) raw = raw.slice(7);
-      if (raw.endsWith('```')) raw = raw.slice(0, -3);
+      let raw = cleanedText.trim();
+      
+      // Try to extract valid JSON using the same logic as stripThinkTags
+      const validJson = extractValidJson(raw);
+      if (validJson) {
+        raw = validJson;
+      } else {
+        // Fallback to manual cleaning
+        if (raw.startsWith('```json')) raw = raw.slice(7);
+        if (raw.endsWith('```')) raw = raw.slice(0, -3);
+      }
 
-      const jsonBlock = raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
-      const parsed = JSON.parse(jsonBlock);
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (parseError) {
+        console.error('[Contract Classification] JSON parse failed');
+        console.error('[Contract Classification] Raw text length:', raw.length);
+        console.error('[Contract Classification] Raw text preview:', raw.substring(0, 500));
+        console.error('[Contract Classification] Parse error:', parseError.message);
+        
+        // Check if this looks like truncated JSON that we can potentially recover
+        if (parseError.message.includes('Unterminated string') || 
+            parseError.message.includes('Unexpected end of JSON input')) {
+          console.log('[Contract Classification] Attempting recovery from truncated JSON...');
+          
+          // Try to extract contractType from the truncated JSON using regex
+          const contractTypeMatch = raw.match(/"contractType"\s*:\s*"([^"]+)"/);
+          if (contractTypeMatch) {
+            console.log('[Contract Classification] Recovered contractType from truncated JSON:', contractTypeMatch[1]);
+            parsed = { contractType: contractTypeMatch[1] };
+          } else {
+            // If we can't recover contractType, this is a real error
+            throw parseError;
+          }
+        } else {
+          throw parseError;
+        }
+      }
 
       const contractType = parsed?.contractType?.trim() || parsed?.['Contract Type']?.trim();
       if (!contractType) {
@@ -4482,6 +4630,63 @@ app.post('/api/contract-classify', async (req, res) => {
     }
   } catch (err) {
     console.error('[❌ Contract Classification Error]', err);
+    
+    // If this is a JSON parsing error and we haven't tried without thinking mode yet,
+    // try one more time with thinking mode disabled for a faster, more reliable response
+    if (err.message.includes('JSON') && !req.body._retryWithoutThinking) {
+      console.log('[🔄 Contract Classification: Retrying with thinking mode disabled]');
+      
+      // Retry the same request with thinking mode disabled
+      req.body._retryWithoutThinking = true;
+      
+      try {
+        // Re-read the prompt template and setup variables for retry
+        const classifyPromptPath = path.join(__dirname, 'prompts', 'LOI_classify_prompt.txt');
+        const promptTemplate = fs.readFileSync(classifyPromptPath, 'utf-8');
+        const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
+        const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
+        
+        const retryResponse = await axios.post(LOTUS_LLM_URL, {
+          model: 'default',
+          messages: [
+            {
+              role: 'system',
+              content: 'Return ONLY valid JSON: {"contractType": "permanent_fixed" or "service_express"}'
+            },
+            {
+              role: 'user',
+              content: `${promptTemplate.trim()}\n\n${req.body.ocrText.trim()}`
+            }
+          ],
+          temperature: 0.0, // Deterministic for speed
+          max_tokens: 300, // Minimal tokens for fast classification
+          chat_template_kwargs: {"enable_thinking": false}
+        }, {
+          headers: {
+            'Authorization': `Bearer ${LOTUS_API_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 30000 // 30 second timeout for retry
+        });
+        
+        const retryText = retryResponse.data.choices[0].message.content;
+        const retryCleanedText = stripThinkTags(retryText);
+        
+        const retryValidJson = extractValidJson(retryCleanedText);
+        const retryRaw = retryValidJson || retryCleanedText.trim();
+        
+        const retryParsed = JSON.parse(retryRaw);
+        const retryContractType = retryParsed?.contractType?.trim() || retryParsed?.['Contract Type']?.trim();
+        
+        if (retryContractType) {
+          console.log('[✅ Contract Classification: Retry successful]', retryContractType);
+          return res.json({ contractType: retryContractType });
+        }
+      } catch (retryErr) {
+        console.error('[❌ Contract Classification: Retry also failed]', retryErr.message);
+      }
+    }
+    
     res.status(500).json({ error: err.message });
   }
 });
@@ -4655,8 +4860,7 @@ app.post('/api/meter-check', async (req, res) => {
           }
         ],
         temperature: 0.1,
-        max_tokens: 2000,
-        chat_template_kwargs: {"enable_thinking": false}
+        max_tokens: 2000
       }, {
         headers: {
           'Content-Type': 'application/json',
@@ -4843,19 +5047,34 @@ app.post('/api/scrape-url-test', async (req, res) => {
     const promptFile = path.join(__dirname, 'prompts', `${promptKey}.txt`);
     if (!fs.existsSync(promptFile)) throw new Error(`Prompt ${promptKey} not found`);
     const template = fs.readFileSync(promptFile, 'utf8');
-    const gemRes = await model.generateContent(`${template}\n\nContent:\n${raw}`);
-    const gemText = await gemRes.response.text();
+    const response = await axios.post(LOTUS_LLM_URL, {
+      model: 'default',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that analyzes content and returns only valid JSON.' },
+        { role: 'user', content: `${template}\n\nContent:\n${raw}` }
+      ],
+      temperature: 0.1,
+      max_tokens: 5000,
+      chat_template_kwargs: { enable_thinking: true }
+    }, {
+      headers: {
+        'Authorization': `Bearer ${LOTUS_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+    const lotusText = stripThinkTags(response.data.choices[0].message.content);
 
     const docId = contractNumber.replace(/\//g, '_');
     await db.collection('compare_result').doc(docId).set({
       timestamp: new Date(),
       contract_number: docId,
       web_extracted: raw,
-      gemini_output: gemText,
+      lotus_output: lotusText,
       popup_url: popup.url()
     }, { merge: true });
 
-    return res.json({ success: true, raw, geminiOutput: gemText, popupUrl: popup.url() });
+    return res.json({ success: true, raw, lotusOutput: lotusText, popupUrl: popup.url() });
   } catch (err) {
     console.error('[SCRAPE-URL-TEST Error]', err);
     return res.status(500).json({ success: false, message: err.message });

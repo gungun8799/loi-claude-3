@@ -338,27 +338,27 @@ async function processOneContract(filename) {
       );
     }
     
-    const geminiOut = extractRes.data.geminiOutput
+    const lotusOut = extractRes.data.lotusOutput || extractRes.data.geminiOutput  // Support both old and new field names
     let parsedPdf = extractRes.data.extractedData || null
     const processingMethod = extractRes.data.processingMethod || 'legacy'
     console.log(`[✅ Backend extract complete using ${processingMethod} method]`)
 
-    // 2.2) Parse out the Contract Number from Gemini output  
+    // 2.2) Parse out the Contract Number from Lotus LLM output  
     if (!parsedPdf) {
       // Legacy processing - need to parse JSON
       try {
         // Check if response is plain text instead of JSON
-        if (geminiOut && !geminiOut.trim().includes('{') && !geminiOut.trim().includes('[')) {
-          console.error('[❌ Gemini returned plain text instead of JSON]');
-          console.error('[📝 Gemini response preview]:', geminiOut.substring(0, 200));
-          throw new Error('Gemini API returned plain text instead of JSON. The model may be overloaded or the prompt may be unclear.');
+        if (lotusOut && !lotusOut.trim().includes('{') && !lotusOut.trim().includes('[')) {
+          console.error('[❌ Lotus LLM returned plain text instead of JSON]');
+          console.error('[📝 Lotus response preview]:', lotusOut.substring(0, 200));
+          throw new Error('Lotus LLM API returned plain text instead of JSON. The model may be overloaded or the prompt may be unclear.');
         }
         
-        const cleaned = cleanGeminiJson(geminiOut);
+        const cleaned = cleanGeminiJson(lotusOut);
         parsedPdf = JSON.parse(cleaned);
       } catch (e) {
-        console.error('[❌ Failed to parse Gemini JSON]', e.message);
-        console.error('[📝 Raw Gemini output]:', geminiOut?.substring(0, 300));
+        console.error('[❌ Failed to parse Lotus JSON]', e.message);
+        console.error('[📝 Raw Lotus output]:', lotusOut?.substring(0, 300));
         throw e;
       }
     }
@@ -367,7 +367,15 @@ async function processOneContract(filename) {
     console.log(`[🔖 Extracted Contract Number] ${extractedContractNumber}`)
     
     if (extractedContractNumber === 'unknown_contract') {
-      console.warn('[⚠️ No contract number extracted, using fallback]')
+      console.warn('[⚠️ No contract number extracted, skipping web scraping]')
+      // Return early with PDF-only processing
+      const result = {
+        pdf_extracted: parsedPdf,
+        web_extracted: null,
+        contractNumber: 'unknown_contract',
+        error: 'Contract number extraction failed - web scraping skipped'
+      };
+      return result;
     }
 
     // 2.3) Auto-login to Simplicity before scraping
@@ -433,7 +441,7 @@ async function processOneContract(filename) {
     if (!scrapeRes.data.success) {
       throw new Error(`Scrape-URL failed: ${scrapeRes.data.message}`)
     }
-    const webGeminiRaw = scrapeRes.data.geminiOutput
+    const webLotusRaw = scrapeRes.data.lotusOutput || scrapeRes.data.geminiOutput
 
     console.log('[✅ Web scrape complete]')
 
@@ -509,6 +517,15 @@ async function processOneContract(filename) {
     
         // Remove trailing commas before closing braces/brackets
         cleaned = cleaned.replace(/,\s*}/g, '}').replace(/,\s*]/g, ']');
+        
+        // Fix NULL values - convert uppercase NULL to lowercase null for valid JSON
+        cleaned = cleaned.replace(/:\s*NULL(\s*[,}\]])/g, ': null$1');
+        
+        // Also handle NULL in arrays and other contexts
+        cleaned = cleaned.replace(/\[\s*NULL\s*\]/g, '[null]');
+        cleaned = cleaned.replace(/,\s*NULL\s*,/g, ', null,');
+        cleaned = cleaned.replace(/,\s*NULL\s*}/g, ', null}');
+        cleaned = cleaned.replace(/,\s*NULL\s*]/g, ', null]');
     
         return cleaned;
       } catch (err) {
@@ -517,24 +534,24 @@ async function processOneContract(filename) {
       }
     }
     
-    // 2.X: Parse Web Gemini Output (if not already parsed)
+    // 2.X: Parse Web Lotus Output (if not already parsed)
     if (!parsedWeb) {
       // Legacy processing - need to parse JSON
       try {
         // Clean up raw Gemini response for web source
-        const cleanedWebGemini = cleanGeminiJson(webGeminiRaw);
+        const cleanedWebLotus = cleanGeminiJson(webLotusRaw);
       
         // Attempt to isolate valid JSON section from cleaned output
-        const b1 = cleanedWebGemini.indexOf('{');
-        const b2 = cleanedWebGemini.lastIndexOf('}');
-        const jsonString = cleanedWebGemini.slice(b1, b2 + 1);
+        const b1 = cleanedWebLotus.indexOf('{');
+        const b2 = cleanedWebLotus.lastIndexOf('}');
+        const jsonString = cleanedWebLotus.slice(b1, b2 + 1);
       
-        console.log('[🧪 Cleaned Web Gemini JSON Preview]', jsonString.slice(0, 300));
+        console.log('[🧪 Cleaned Web Lotus JSON Preview]', jsonString.slice(0, 300));
         parsedWeb = JSON.parse(jsonString);
       } catch (e) {
-        console.error('[❌ Failed to parse web Gemini JSON]', e.message);
-        console.log('[🧨 Original Gemini Output]', webGeminiRaw);
-        throw new Error('Failed to parse web Gemini JSON: ' + e.message);
+        console.error('[❌ Failed to parse web Lotus JSON]', e.message);
+        console.log('[🧨 Original Lotus Output]', webLotusRaw);
+        throw new Error('Failed to parse web Lotus JSON: ' + e.message);
       }
     }
     
@@ -557,7 +574,7 @@ async function processOneContract(filename) {
         console.warn('[⚠️ Sequential comparison failed, falling back to legacy]', err.message);
         // Fallback to legacy comparison
         const formattedSources = { pdf: parsedPdf, web: parsedWeb };
-        const cmpRes = await axios.post('http://localhost:5001/api/gemini-compare', {
+        const cmpRes = await axios.post('http://localhost:5001/api/lotus-compare', {
           formattedSources,
           contractType,
           contractNumber: extractedContractNumber,
@@ -570,7 +587,7 @@ async function processOneContract(filename) {
       // Legacy comparison
       console.log('[🔄 Using legacy comparison]');
       const formattedSources = { pdf: parsedPdf, web: parsedWeb };
-      const cmpRes = await axios.post('http://localhost:5001/api/gemini-compare', {
+      const cmpRes = await axios.post('http://localhost:5001/api/lotus-compare', {
         formattedSources,
         contractType,
         contractNumber: extractedContractNumber,
@@ -590,7 +607,7 @@ async function processOneContract(filename) {
         compareResult = JSON.parse(cleaned);
       } catch (err) {
         console.error('[❌ Failed to parse sanitized compare JSON]', err.message);
-        console.error('[🧨 Raw Compare Gemini Output]', rawOutput);
+        console.error('[🧨 Raw Compare Lotus Output]', rawOutput);
       
         // 🩹 Aggressive patch for unterminated "reason": "
         let patched = cleaned.replace(/"reason"\s*:\s*"[^"]*$/g, '"reason": ""');
@@ -714,8 +731,8 @@ async function processOneContract(filename) {
     const fullPayload = {
       contractNumber: contractId,
       compareResult,
-      pdfGemini: geminiOut,
-      webGemini: webGeminiRaw,
+      pdfLotus: lotusOut,
+      webLotus: webLotusRaw,
       validationResult,        // your document‐validation array
       webValidationResult: webValidation,  // your web‐validation array
       meterValidationResult: meterValidation  // meter validation array (if available)

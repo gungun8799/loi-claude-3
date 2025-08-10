@@ -1,9 +1,9 @@
 Extract tenant-related information and return in JSON format.
 
 Required fields:
-"Tenant Type" - Usually located near Unit Number starting with "PN". Extract text after first dash "-". Example: "PN3 - PN Car Service & Maintenance" → return "PN Car Service & Maintenance". If no "PN" prefix, still extract text after dash.
+"Tenant Type" - **PDF PATTERNS:** Look for "Type:" followed by category (e.g., "Type: PN Health & Beauty"). Also check near Unit Number sections. **WEB PATTERNS:** Usually near Unit Number starting with "PN". Extract text after first dash "-". Example: "PN3 - PN Car Service & Maintenance" → return "PN Car Service & Maintenance". If no "PN" prefix, still extract text after dash.
 
-"Tenant selection" - Put "No" for now
+"Tenant selection" - **PDF PATTERNS:** Look for tenant selection status in contract. Check for approval stamps or markings. Default to "No" if not specified. **WEB:** Put "No" for now
 
 "Big Tenant" - Put "No" for now
 
@@ -15,6 +15,14 @@ Required fields:
 
 "Payment Term" - Payment terms
 
-"Monthly rental rate" - Monthly rent amount
+"Monthly rental rate" - **PDF PATTERNS:** Look for "ค่าเช่า" followed by amount and "ต่อเดือน". Extract the numeric value. **WEB:** Monthly rent amount
+
+"Monthly Service Rate" - **PDF PATTERNS:** Look for "ค่าบริการ" followed by amount and "ต่อเดือน". Extract the numeric value. **WEB:** Monthly service amount
+
+"Rental Deposit" - **PDF PATTERNS:** Look for "เงินประกันการเช่า" or "เงินประกันการเช่าจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Rental deposit amount
+
+"Service Deposit" - **PDF PATTERNS:** Look for "เงินประกันการบริการ" or "เงินประกันการบริการจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Service deposit amount
+
+"Tenancy Deposit" - **PDF PATTERNS:** Calculate total deposit as Rental Deposit + Service Deposit. **WEB:** Total tenancy deposit amount
 
 "Rental Ratio" - Rental ratio percentage

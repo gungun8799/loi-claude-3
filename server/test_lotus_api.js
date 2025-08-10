@@ -24,11 +24,10 @@ async function testLotusAPI() {
       }
     ],
     temperature: 0.1,
-    max_tokens: 100,
-    chat_template_kwargs: {"enable_thinking": false}
+    max_tokens: 100
   };
 
-  console.log('📡 Sending test request to Lotus LLM (thinking mode disabled)...');
+  console.log('📡 Sending test request to Lotus LLM (thinking mode ENABLED)...');
   console.log('URL:', LOTUS_LLM_URL);
   console.log('Request body:', JSON.stringify(testMessage, null, 2));
   

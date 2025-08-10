@@ -1,17 +1,14 @@
 Extract signature information and return in JSON format. If a signature line is present, return true; if no signature line at all, return false. For printed names, if missing, return null.
 
 Required fields:
-"CP Axtra signee 1" - true or false (signature line present)
-"CP Axtra signee 1 (name of the signed person)" - printed name or null
+"CP Axtra signee 1 (has signature or not)" - **PDF PATTERNS:** Look for signature lines near "บริษัท ซีพี เอ็กซ์ตร้า จำกัด (มหาชน)" or CP Axtra company section. Return "Yes" if signature present, "No" if missing
+"CP Axtra signee 1 (name of the signed person)" - **PDF PATTERNS:** Look for printed names near CP Axtra signature area, usually in parentheses below signature lines. Extract name or return null if missing
 
-"CP Axtra witness" - true or false (signature line present)  
-"CP Axtra witness (name of the signed person)" - printed name of nearest field to "พยาน" or null
+"CP Axtra witness (has signature or not)" - **PDF PATTERNS:** Look for witness signature lines near "พยาน" in CP Axtra section. Return "Yes" if present, "No" if missing
+"CP Axtra witness (name of the signed person)" - **PDF PATTERNS:** Look for printed names near "พยาน" or witness areas, usually in parentheses. Extract name or return null if missing
 
-"Customer signee 1" - true or false (signature line present)
-"Customer signee 1 (name of the signed person)" - printed name or null
+"Customer signee 1 (has signature or not)" - **PDF PATTERNS:** Look for signature lines in customer section, usually after "โดย" or "ผู้เช่า". Return "Yes" if present, "No" if missing
+"Customer signee 1 (name of the signed person)" - **PDF PATTERNS:** Look for customer printed names or signatures, may be handwritten or printed. Extract name or return null if missing
 
-"Customer signee 2" - true or false (signature line present)
-"Customer signee 2 (name of the signed person)" - To find: 1) Find first "โดย" outside parentheses, 2) Skip past signature field to get Customer signee 1, 3) Find second "โดย" outside parentheses, 4) Skip noise until parenthesis "(" followed by name string (e.g. "เขษฐา วราฤทธิ์")
-
-"Customer witness" - true or false (signature line present)
-"Customer witness (name of the signed person)" - printed name or null
+"Customer witness (has signature or not)" - **PDF PATTERNS:** Look for customer witness signature lines near customer "พยาน" section. Return "Yes" if present, "No" if missing
+"Customer witness (name of the signed person)" - **PDF PATTERNS:** Look for witness names in customer section (may be handwritten or printed). Extract name or return null if missing
