@@ -8,42 +8,45 @@ const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
 const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
 
 async function testLotusAPI() {
-  console.log('🧪 Testing Lotus LLM API availability with 5-second delay...\n');
-  
-  // Add 5-second delay to match web scraping implementation
-  console.log('⏱️  Waiting 5 seconds before API call to prevent socket hang up...');
-  await new Promise(resolve => setTimeout(resolve, 5000));
+  console.log('🧪 Testing Lotus LLM API availability...\n');
   
   const testMessage = {
     model: 'default',
     messages: [
       {
         role: 'system',
-        content: 'You are a contract data extraction assistant. Extract data from the provided web content and return it as a valid JSON object only.'
+        content: 'You are a helpful assistant. Respond with a simple JSON object.'
       },
       {
         role: 'user', 
-        content: 'Test web content: Contract Number: 5114_LR2505_00107, Building Name: Test Building. Please extract this information as JSON.'
+        content: 'Test message. Please respond with: {"status": "working", "message": "API is functional"}'
       }
     ],
     temperature: 0.1,
-    max_tokens: 1000,
-    extra_body: {"chat_template_kwargs": {"enable_thinking": false}}
+    max_tokens: 100
   };
 
-  console.log('📡 Sending test request to Lotus LLM (with thinking disabled)...');
+  console.log('📡 Sending test request to Lotus LLM...');
   console.log('URL:', LOTUS_LLM_URL);
   console.log('Request body:', JSON.stringify(testMessage, null, 2));
   
   try {
     const startTime = Date.now();
     
-    const response = await axios.post(LOTUS_LLM_URL, testMessage, {
+    const response = await axios.post(LOTUS_LLM_URL, {
+      ...testMessage,
+      stream: false,
+      extra_body: {
+        chat_template_kwargs: {
+          enable_thinking: false
+        }
+      }
+    }, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,
         'Content-Type': 'application/json'
       },
-      timeout: 30000 // 30 second timeout (matches web scraping implementation)
+      timeout: 30000 // 30 second timeout
     });
     
     const endTime = Date.now();
@@ -55,23 +58,18 @@ async function testLotusAPI() {
     console.log('📨 Response data:', JSON.stringify(response.data, null, 2));
     
     // Check if response contains expected content
-    const messageContent = response.data?.choices?.[0]?.message?.content;
-    const reasoningContent = response.data?.choices?.[0]?.message?.reasoning_content;
-    const content = (messageContent || reasoningContent);
-    
+    const content = response.data?.choices?.[0]?.message?.content;
     if (content) {
-      console.log('💬 Response content:', content);
+      console.log('💬 Message content:', content);
       try {
-        const parsed = JSON.parse(content.trim());
-        if (parsed['Contract Number'] === '5114_LR2505_00107') {
-          console.log('🎉 API responded correctly with expected contract data extraction!');
+        const parsed = JSON.parse(content);
+        if (parsed.status === 'working') {
+          console.log('🎉 API responded correctly with expected JSON format!');
         } else {
-          console.log('⚠️  API responded with JSON but not expected contract data');
-          console.log('📋 Extracted data:', parsed);
+          console.log('⚠️  API responded but not with expected content');
         }
       } catch (e) {
         console.log('⚠️  API responded but content is not valid JSON');
-        console.log('🔍 Raw content for debugging:', content);
       }
     }
     
