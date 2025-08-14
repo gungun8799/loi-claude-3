@@ -177,12 +177,55 @@ const [exportTo, setExportTo] = useState('');     // e.g. "2025-06-10"
   };
 
   const isValid = (item) => {
-    const validationValid = Array.isArray(item.validation_result)
-      ? item.validation_result.every(row => row.valid === true)
-      : false;
-    const compareValid = Array.isArray(item.compare_result)
-      ? item.compare_result.every(row => row.match === true)
-      : false;
+    // Filter validation_result using the same logic as frontend display
+    const validationFiltered = Array.isArray(item.validation_result)
+      ? item.validation_result.filter(row => {
+          // Hide Net Rent (p.m.) field
+          if (row.field === 'Net Rent (p.m.)') {
+            return false;
+          }
+          // Hide specific fields from PDF validation table
+          if (row.field === 'Monthly Service Rate' ||
+              row.field === 'Rental Deposit' ||
+              row.field === 'Service Deposit') {
+            return false;
+          }
+          // Hide NULL year rows
+          if ((row.field?.includes('Year 2') || row.field?.includes('Year 3')) && 
+              (!row.value || row.value === 'NULL' || row.value === null || row.value === '')) {
+            return false;
+          }
+          return true;
+        })
+      : [];
+
+    // Filter compare_result using the same logic as frontend display
+    const compareFiltered = Array.isArray(item.compare_result)
+      ? item.compare_result.filter(row => {
+          // Filter out Billing Frequency
+          if (row.field === 'Billing Frequency') {
+            return false;
+          }
+          // Hide service charge date fields from comparison table
+          if (row.field === 'Other service charge (in the renting space) start date' ||
+              row.field === 'Other service charge (in the renting space) end date' ||
+              row.field === 'Other service charge (Common area) start date' ||
+              row.field === 'Other service charge (Common area) end date') {
+            return false;
+          }
+          // Hide NULL year rows
+          if ((row.field?.includes('Year 2') || row.field?.includes('Year 3')) && 
+              (!row.pdf || row.pdf === 'NULL' || row.pdf === null || row.pdf === '' ||
+               !row.web || row.web === 'NULL' || row.web === null || row.web === '')) {
+            return false;
+          }
+          return true;
+        })
+      : [];
+
+    const validationValid = validationFiltered.length === 0 ? true : validationFiltered.every(row => row.valid === true);
+    const compareValid = compareFiltered.length === 0 ? true : compareFiltered.every(row => row.match === true);
+    
     return validationValid && compareValid;
   };
 
@@ -1045,6 +1088,26 @@ const getContractDate = (ts) => {
                           if (row.field === 'Billing Frequency') {
                             return false;
                           }
+                          // Hide Monthly charge field for Service Express contracts
+                          if (contract.lease_type === 'Service Express' && row.field === 'Monthly charge') {
+                            return false;
+                          }
+                          // Hide service charge date fields
+                          if (row.field === 'Other service charge (in the renting space) start date' ||
+                              row.field === 'Other service charge (in the renting space) end date' ||
+                              row.field === 'Other service charge (Common area) start date' ||
+                              row.field === 'Other service charge (Common area) end date' ||
+                              row.field === 'Other service charge (public space) start date' ||
+                              row.field === 'Other service charge (public space) end date'|| 
+                              row.field === 'Other service charge before tax (public space)' ||
+                              row.field === 'Other service charge (public space) Charge description'|| 
+                              row.field === 'Other service charge before tax (public space)	'|| 
+                              row.field === 'Other service charge (public space) Charge description	'|| 
+                              row.field === 'Year 1 : Monthly Amount of service'||
+                              row.field === 'Other service charge (in the renting space) Charge description'|| 
+                              row.field === 'Other service charge before tax (in the renting space)') {
+                            return false;
+                          }
                           // TEMPORARILY DISABLED: Hide NULL year rows
                           // if ((row.field?.includes('Year 2') || row.field?.includes('Year 3')) && 
                           //     (!row.pdf || row.pdf === 'NULL' || row.pdf === null || row.pdf === '' ||
@@ -1082,12 +1145,49 @@ const getContractDate = (ts) => {
                           if (row.field === 'Net Rent (p.m.)') {
                             return false;
                           }
+                          // Hide specific fields from PDF validation table
+                          if (row.field === 'Monthly Service Rate' ||
+                              row.field === 'Monthly Rental Rate' ||
+                              row.field === 'Rental Deposit' ||
+                              row.field === 'Service Deposit' ||
+                              row.field === 'Tenancy Deposit') {
+                            return false;
+                          }
                           // Hide NULL year rows
                           if ((row.field?.includes('Year 2') || row.field?.includes('Year 3')) && 
                               (!row.value || row.value === 'NULL' || row.value === null || row.value === '')) {
                             return false;
                           }
                           return true;
+                        })
+                        .sort((a, b) => {
+                          // Custom field order for Service Express contracts
+                          if (contract.lease_type === 'Service Express') {
+                            const fieldOrder = [
+                              'Lease Type',
+                              'Monthly charge',
+                              'Lease property tax rate', 
+                              'Year 1 : Contract Start date',
+                              'Year 1 : Contract End date',
+                              'Year 1 : Charge Type',
+                              'Year 1 : Monthly Amount of rent',
+                              'Year 1 : Monthly Amount of service'
+                            ];
+                            
+                            const aIndex = fieldOrder.indexOf(a.field);
+                            const bIndex = fieldOrder.indexOf(b.field);
+                            
+                            // If both fields are in the order list, sort by their position
+                            if (aIndex !== -1 && bIndex !== -1) {
+                              return aIndex - bIndex;
+                            }
+                            // If only one field is in the order list, prioritize it
+                            if (aIndex !== -1) return -1;
+                            if (bIndex !== -1) return 1;
+                            // If neither field is in the order list, maintain original order
+                            return 0;
+                          }
+                          return 0; // Default: no sorting for other lease types
                         })
                         .map((row, i) => (
                         <tr key={i}>
@@ -1113,6 +1213,13 @@ const getContractDate = (ts) => {
                     <tbody>
                       {(contract.web_validation_result || [])
                         .filter(row => {
+                          // Hide specific fields for Service Express contracts
+                          if (contract.lease_type === 'Service Express' && 
+                              (row.field === 'Year 1: Period start date' ||
+                               row.field === 'Year 1: Period end date' ||
+                               row.field === 'Customer Type')) {
+                            return false;
+                          }
                           // Hide data completeness fields
                           if (row.field?.toLowerCase().includes('data completeness') || 
                               row.field?.toLowerCase().includes('completeness')) {
@@ -1122,6 +1229,13 @@ const getContractDate = (ts) => {
                           if ((row.field?.includes('Year 2') || row.field?.includes('Year 3')) && 
                               (!row.value || row.value === 'NULL' || row.value === null || row.value === '')) {
                             return false;
+                          }
+                          // Include service charge date fields for validation
+                          if (row.field === 'Other service charge (in the renting space) start date' ||
+                              row.field === 'Other service charge (in the renting space) end date' ||
+                              row.field === 'Other service charge (Common area) start date' ||
+                              row.field === 'Other service charge (Common area) end date') {
+                            return true;
                           }
                           return true;
                         })

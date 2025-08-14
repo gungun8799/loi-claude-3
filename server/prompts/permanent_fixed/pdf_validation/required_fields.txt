@@ -17,7 +17,7 @@ Validation Rules:
 
 "Building ID" - Valid if non-null. If null/empty: invalid "Building ID is missing", else valid "Building ID present"
 
-"Property Type" - **LR SKIP RULE:** If contract contains "LR": always valid "LR contract - Property Type validation skipped". Otherwise: Valid if non-null. If null/empty: invalid "Property Type is missing", else valid "Property Type present"
+"Tenancy Deposits" - **CALCULATED FIELD VALIDATION**: This should be the sum of Total Rent Deposits + Total Service Deposits. Valid if non-null and > 0. If null/empty: invalid "Tenancy Deposits is missing", if ≤ 0: invalid "Tenancy Deposits must be greater than 0", else valid "Tenancy Deposits present"
 
 Return format:
 [

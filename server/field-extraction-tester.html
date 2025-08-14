@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Field Extraction Tester</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+        
+        .form-section {
+            margin-bottom: 25px;
+            padding: 20px;
+            border: 2px solid #f0f0f0;
+            border-radius: 10px;
+            background: #fafafa;
+        }
+        
+        .form-section h3 {
+            margin-top: 0;
+            color: #444;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .form-section h3::before {
+            content: '🔧';
+            font-size: 1.2em;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+        
+        select, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s ease;
+            box-sizing: border-box;
+        }
+        
+        select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        textarea {
+            resize: vertical;
+            font-family: 'Courier New', monospace;
+            line-height: 1.4;
+        }
+        
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .test-button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            font-weight: 600;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: block;
+            margin: 30px auto;
+            min-width: 200px;
+        }
+        
+        .test-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        .test-button:active {
+            transform: translateY(0);
+        }
+        
+        .test-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .results-section {
+            margin-top: 30px;
+            padding: 25px;
+            border: 2px solid #e8f4f8;
+            border-radius: 10px;
+            background: #f8fcfd;
+            display: none;
+        }
+        
+        .results-section h3 {
+            color: #2c5aa0;
+            margin-top: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .results-section h3::before {
+            content: '📊';
+        }
+        
+        .status {
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+        
+        .status.loading {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .json-output {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-x: auto;
+            max-height: 600px;
+            overflow-y: auto;
+            border: 1px solid #333;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-item {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .field-list {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            margin-top: 15px;
+        }
+        
+        .prompt-group {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            border: 2px solid #f0f0f0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .prompt-group.has-error {
+            border-color: #ff6b6b;
+            background: #fff8f8;
+        }
+        
+        .prompt-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        
+        .prompt-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .prompt-badge {
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .prompt-badge.error {
+            background: #ff6b6b;
+        }
+        
+        .field-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 15px;
+        }
+        
+        .field-item {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+            font-size: 13px;
+        }
+        
+        .field-name {
+            font-weight: bold;
+            color: #495057;
+            margin-bottom: 8px;
+            padding: 5px 10px;
+            background: #e9ecef;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        
+        .field-value {
+            color: #6c757d;
+            font-family: 'Courier New', monospace;
+            word-break: break-word;
+            background: white;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+            min-height: 24px;
+        }
+        
+        .field-value.null-value {
+            color: #adb5bd;
+            font-style: italic;
+        }
+        
+        .field-value.error-value {
+            color: #dc3545;
+            background: #fff5f5;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Field Extraction Tester</h1>
+        <p class="subtitle">Test field extraction with different data sources and contract types</p>
+        
+        <form id="extractionForm">
+            <div class="form-section">
+                <h3>Configuration</h3>
+                <div class="form-grid">
+                    <div>
+                        <label for="dataSource">Data Source:</label>
+                        <select id="dataSource" required>
+                            <option value="web">🌐 Web (HTML/Form Data)</option>
+                            <option value="pdf">📄 PDF (Thai Text)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="contractType">Contract Type:</label>
+                        <select id="contractType" required>
+                            <option value="service_express">⚡ Service Express</option>
+                            <option value="permanent_fixed">🏢 Permanent Fixed</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="form-section">
+                <h3>Raw Text Input</h3>
+                <label for="rawText">Paste your contract data here:</label>
+                <textarea 
+                    id="rawText" 
+                    rows="12" 
+                    placeholder="Paste your raw contract text here... (PDF text, HTML content, or scraped data)"
+                    required
+                ></textarea>
+            </div>
+            
+            <button type="submit" class="test-button" id="testButton">
+                🚀 Extract Fields
+            </button>
+        </form>
+        
+        <div class="results-section" id="resultsSection">
+            <h3>Extraction Results</h3>
+            
+            <div id="status" class="status"></div>
+            
+            <div class="stats" id="statsSection" style="display: none;">
+                <div class="stat-item">
+                    <div class="stat-value" id="processingTime">--</div>
+                    <div class="stat-label">Processing Time (seconds)</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="fieldsCount">--</div>
+                    <div class="stat-label">Fields Extracted</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="textLength">--</div>
+                    <div class="stat-label">Text Length (chars)</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="dataSourceUsed">--</div>
+                    <div class="stat-label">Data Source</div>
+                </div>
+            </div>
+            
+            <div id="fieldsGrid" class="field-list" style="display: none;"></div>
+            
+            <div id="jsonOutput" class="json-output" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('extractionForm');
+        const resultsSection = document.getElementById('resultsSection');
+        const status = document.getElementById('status');
+        const testButton = document.getElementById('testButton');
+        const statsSection = document.getElementById('statsSection');
+        const fieldsGrid = document.getElementById('fieldsGrid');
+        const jsonOutput = document.getElementById('jsonOutput');
+        
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const rawText = document.getElementById('rawText').value;
+            const dataSource = document.getElementById('dataSource').value;
+            const contractType = document.getElementById('contractType').value;
+            
+            if (!rawText.trim()) {
+                alert('Please paste some raw text to test');
+                return;
+            }
+            
+            // Show results section and loading state
+            resultsSection.style.display = 'block';
+            status.className = 'status loading';
+            status.innerHTML = '⏳ Processing field extraction...';
+            testButton.disabled = true;
+            testButton.innerHTML = '⏳ Processing...';
+            
+            statsSection.style.display = 'none';
+            fieldsGrid.style.display = 'none';
+            jsonOutput.style.display = 'none';
+            
+            const startTime = Date.now();
+            
+            try {
+                const response = await fetch('/api/test-field-extraction', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        rawText,
+                        dataSource,
+                        contractType
+                    })
+                });
+                
+                const result = await response.json();
+                const endTime = Date.now();
+                const processingTime = ((endTime - startTime) / 1000).toFixed(2);
+                
+                if (response.ok) {
+                    // Success
+                    status.className = 'status success';
+                    status.innerHTML = `✅ Field extraction completed successfully!`;
+                    
+                    // Update stats
+                    document.getElementById('processingTime').textContent = processingTime;
+                    document.getElementById('fieldsCount').textContent = Object.keys(result.extractedFields || {}).length;
+                    document.getElementById('textLength').textContent = rawText.length.toLocaleString();
+                    document.getElementById('dataSourceUsed').textContent = dataSource.toUpperCase();
+                    
+                    statsSection.style.display = 'grid';
+                    
+                    // Show grouped fields by prompt type
+                    const fields = result.extractedFields || {};
+                    if (Object.keys(fields).length > 0) {
+                        fieldsGrid.innerHTML = '';
+                        
+                        // Define field groups based on actual prompt files
+                        const promptFiles = {
+                            [`fields_${dataSource}/basic_info.txt`]: {
+                                title: `📋 fields_${dataSource}/basic_info.txt`,
+                                icon: '📋',
+                                fields: ['Building Name', 'Building ID', 'อยู่กองทรัสต์หรือไม่', 'แบบสัญญากองทรัสต์', 'Contract Number', 'Brand Name', 'Property Type', 'Customer Name', 'Customer Address', 'Individual or Corporate', 'แนบหนังสือรับรองบริษัท', 'Unit ID', 'Space (NLA)', 'Proposed lease commencement date', 'Monthly Rental Rate', 'Monthly Service Rate', 'Rental Deposit', 'Service Deposit', 'Net Rent (p.m.)', 'Lease Type', 'Tenant Type', 'Proposed lease expiry date']
+                            },
+                            [`fields_${dataSource}/tenant_info.txt`]: {
+                                title: `👤 fields_${dataSource}/tenant_info.txt`,
+                                icon: '👤',
+                                fields: ['Tenant Type', 'Tenant selection', 'Big Tenant', 'Space Design Type', 'Billing Options', 'Billing Frequency', 'Payment Term', 'Monthly rental rate', 'Monthly Service Rate', 'Rental Deposit', 'Service Deposit', 'Tenancy Deposit', 'Rental Ratio']
+                            },
+                            [`fields_${dataSource}/lease_terms.txt`]: {
+                                title: `📝 fields_${dataSource}/lease_terms.txt`,
+                                icon: '📝',
+                                fields: ['Lease Type', 'Lease property tax rate', 'Monthly charge', 'Year 1 : Contract Start date', 'Year 1 : Contract End date', 'Year 1 : Charge Type', 'Year 1 : Monthly Amount of rent', 'Year 1 : Monthly Amount of service', 'Year 2 : Contract Start date', 'Year 2 : Contract End date', 'Year 2 : Charge Type', 'Year 2 : Monthly Amount of rent', 'Year 2 : Monthly Amount of service', 'Year 3 : Contract Start date', 'Year 3 : Contract End date', 'Year 3 : Charge Type', 'Year 3 : Monthly Amount of rent', 'Year 3 : Monthly Amount of service', 'Total Rent Deposits', 'Total Service Deposits', 'Tenancy Deposits']
+                            },
+                            [`fields_${dataSource}/service_charges.txt`]: {
+                                title: `💰 fields_${dataSource}/service_charges.txt`,
+                                icon: '💰',
+                                fields: ['Other service charge before tax (in the renting space)', 'Other service charge (in the renting space) Charge description', 'Other service charge (in the renting space) start date', 'Other service charge (in the renting space) end date', 'Other service charge before tax (public space)', 'Other service charge (public space) Charge description', 'Other service charge (public space) start date', 'Other service charge (public space) end date', 'Monthly Service Rate']
+                            },
+                            [`fields_${dataSource}/utilities.txt`]: {
+                                title: `⚡ fields_${dataSource}/utilities.txt`,
+                                icon: '⚡',
+                                fields: ['Include Utility', 'Utilities charge (water)', 'Utilities charge (Electricity)', 'Utilities charge (cooking gas)', 'Utilities charge (water) unit price', 'Utilities charge (Electricity) unit price', 'Utilities charge (cooking gas) unit price']
+                            },
+                            [`fields_${dataSource}/signatures.txt`]: {
+                                title: `✍️ fields_${dataSource}/signatures.txt`,
+                                icon: '✍️',
+                                fields: ['CP Axtra signee 1 (has signature or not)', 'CP Axtra signee 1 (name of the signed person)', 'CP Axtra witness (has signature or not)', 'CP Axtra witness (name of the signed person)', 'Customer signee 1 (has signature or not)', 'Customer signee 1 (name of the signed person)', 'Customer witness (has signature or not)', 'Customer witness (name of the signed person)']
+                            },
+                            [`fields_${dataSource}/citizen_id.txt`]: {
+                                title: `🆔 fields_${dataSource}/citizen_id.txt`,
+                                icon: '🆔',
+                                fields: ['Name on Citizen ID card', 'Address on Citizen ID card', 'Citizen ID Number', 'Citizen ID expiration date', 'Company Registration Number', 'Company Certificate issued date', 'Names on Company Certificate', 'Company Registered Address']
+                            }
+                        };
+                        
+                        // Group fields by prompt files and create sections
+                        Object.entries(promptFiles).forEach(([promptFile, promptInfo]) => {
+                            const promptFields = {};
+                            let hasFields = false;
+                            let hasErrors = false;
+                            
+                            // Find fields that belong to this prompt file
+                            promptInfo.fields.forEach(fieldName => {
+                                if (fields.hasOwnProperty(fieldName)) {
+                                    promptFields[fieldName] = fields[fieldName];
+                                    hasFields = true;
+                                    if (typeof fields[fieldName] === 'string' && fields[fieldName].includes('error')) {
+                                        hasErrors = true;
+                                    }
+                                }
+                            });
+                            
+                            // Create prompt file section if it has fields
+                            if (hasFields) {
+                                const promptDiv = document.createElement('div');
+                                promptDiv.className = `prompt-group ${hasErrors ? 'has-error' : ''}`;
+                                
+                                const fieldCount = Object.keys(promptFields).length;
+                                const errorCount = Object.values(promptFields).filter(v => 
+                                    typeof v === 'string' && v.includes('error')).length;
+                                
+                                promptDiv.innerHTML = `
+                                    <div class="prompt-header">
+                                        <div class="prompt-title">
+                                            ${promptInfo.icon} ${promptInfo.title}
+                                        </div>
+                                        <div class="prompt-badge ${hasErrors ? 'error' : ''}">
+                                            ${errorCount > 0 ? `${fieldCount - errorCount}/${fieldCount} OK` : `${fieldCount} fields`}
+                                        </div>
+                                    </div>
+                                    <div class="field-grid"></div>
+                                `;
+                                
+                                const fieldGrid = promptDiv.querySelector('.field-grid');
+                                
+                                Object.entries(promptFields).forEach(([key, value]) => {
+                                    const fieldDiv = document.createElement('div');
+                                    fieldDiv.className = 'field-item';
+                                    
+                                    const isError = typeof value === 'string' && value.includes('error');
+                                    const isNull = value === null || value === undefined || value === '';
+                                    const displayValue = typeof value === 'object' ? JSON.stringify(value, null, 2) : value;
+                                    
+                                    fieldDiv.innerHTML = `
+                                        <div class="field-name">${key}</div>
+                                        <div class="field-value ${isError ? 'error-value' : isNull ? 'null-value' : ''}">${
+                                            isNull ? '(empty)' : displayValue
+                                        }</div>
+                                    `;
+                                    fieldGrid.appendChild(fieldDiv);
+                                });
+                                
+                                fieldsGrid.appendChild(promptDiv);
+                            }
+                        });
+                        
+                        // Add any ungrouped fields (fields not found in any prompt file)
+                        const ungroupedFields = {};
+                        Object.keys(fields).forEach(fieldName => {
+                            const isInAnyPrompt = Object.values(promptFiles).some(promptInfo => 
+                                promptInfo.fields.includes(fieldName)
+                            );
+                            if (!isInAnyPrompt) {
+                                ungroupedFields[fieldName] = fields[fieldName];
+                            }
+                        });
+                        
+                        // Add ungrouped fields section if any exist
+                        if (Object.keys(ungroupedFields).length > 0) {
+                            const ungroupedDiv = document.createElement('div');
+                            ungroupedDiv.className = 'prompt-group';
+                            ungroupedDiv.innerHTML = `
+                                <div class="prompt-header">
+                                    <div class="prompt-title">
+                                        📋 Other Fields
+                                    </div>
+                                    <div class="prompt-badge">${Object.keys(ungroupedFields).length} fields</div>
+                                </div>
+                                <div class="field-grid"></div>
+                            `;
+                            
+                            const fieldGrid = ungroupedDiv.querySelector('.field-grid');
+                            Object.entries(ungroupedFields).forEach(([key, value]) => {
+                                const fieldDiv = document.createElement('div');
+                                fieldDiv.className = 'field-item';
+                                const displayValue = typeof value === 'object' ? JSON.stringify(value, null, 2) : value;
+                                const isNull = value === null || value === undefined || value === '';
+                                fieldDiv.innerHTML = `
+                                    <div class="field-name">${key}</div>
+                                    <div class="field-value ${isNull ? 'null-value' : ''}">${isNull ? '(empty)' : displayValue}</div>
+                                `;
+                                fieldGrid.appendChild(fieldDiv);
+                            });
+                            
+                            fieldsGrid.appendChild(ungroupedDiv);
+                        }
+                        
+                        fieldsGrid.style.display = 'flex';
+                    }
+                    
+                    // Show JSON
+                    jsonOutput.textContent = JSON.stringify(result, null, 2);
+                    jsonOutput.style.display = 'block';
+                    
+                } else {
+                    // Error
+                    status.className = 'status error';
+                    status.innerHTML = `❌ Error: ${result.error || 'Unknown error occurred'}`;
+                    
+                    if (result.details) {
+                        jsonOutput.textContent = JSON.stringify(result, null, 2);
+                        jsonOutput.style.display = 'block';
+                    }
+                }
+                
+            } catch (error) {
+                status.className = 'status error';
+                status.innerHTML = `❌ Network Error: ${error.message}`;
+            }
+            
+            testButton.disabled = false;
+            testButton.innerHTML = '🚀 Extract Fields';
+        });
+        
+        // Auto-scroll to results when they appear
+        const observer = new MutationObserver((mutations) => {
+            mutations.forEach((mutation) => {
+                if (mutation.target.id === 'resultsSection' && 
+                    mutation.target.style.display === 'block') {
+                    setTimeout(() => {
+                        mutation.target.scrollIntoView({ 
+                            behavior: 'smooth', 
+                            block: 'start' 
+                        });
+                    }, 100);
+                }
+            });
+        });
+        
+        observer.observe(resultsSection, { 
+            attributes: true, 
+            attributeFilter: ['style'] 
+        });
+    </script>
+</body>
+</html>

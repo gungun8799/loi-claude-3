@@ -4,7 +4,9 @@
       "Bash(mkdir:*)",
       "Bash(cp:*)",
       "Bash(timeout:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(grep:*)",
+      "Bash(mv:*)"
     ],
     "deny": []
   }

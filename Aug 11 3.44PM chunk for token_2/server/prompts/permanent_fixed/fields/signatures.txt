@@ -1,0 +1,32 @@
+Extract signature information and return in JSON format. Carefully analyze the signature section at the end of the contract.
+
+**SIGNATURE SECTION STRUCTURE:**
+The signature section typically appears after "จึงลงลายมือชื่อไว้เป็นหลักฐานต่อหน้าพยาน" and contains:
+1. CP Axtra company section with "บริษัท ซีพี เอ็กซ์ตร้า จำกัด (มหาชน)" followed by "ผู้ให้เช่า"
+2. Customer company section with customer company name followed by "ผู้เช่า" 
+3. Witness sections with "พยาน"
+
+**CRITICAL EXTRACTION RULES:**
+
+Required fields:
+"CP Axtra signee 1 (has signature or not)" - **PDF PATTERNS:** Look after "บริษัท ซีพี เอ็กซ์ตร้า จำกัด (มหาชน)" and "ผู้ให้เช่า". If there's a "โดย" line followed by names in parentheses (e.g., "( ณฐวรรณ อินสว่าง)"), return "Yes". If no name found, return "No"
+
+"CP Axtra signee 1 (name of the signed person)" - **PDF PATTERNS:** Look for names in parentheses immediately after "โดย" under CP Axtra section. Extract the Thai name inside parentheses (e.g., from "( ณฐวรรณ อินสว่าง)" extract "ณฐวรรณ อินสว่าง"). Return null if no parentheses or name found
+
+"CP Axtra witness (has signature or not)" - **PDF PATTERNS:** Look for "พยาน" sections with names in parentheses. If witness name found, return "Yes", otherwise "No"
+
+"CP Axtra witness (name of the signed person)" - **PDF PATTERNS:** Look for names in parentheses after "พยาน" (e.g., from "( วริยา ประภานนท์)" extract "วริยา ประภานนท์"). Return null if no parentheses or name found
+
+"Customer signee 1 (has signature or not)" - **PDF PATTERNS:** Look for customer company section (after customer company name and "ผู้เช่า"). Check for "โดย" followed by names in parentheses. Return "Yes" if found, "No" if missing
+
+"Customer signee 1 (name of the signed person)" - **PDF PATTERNS:** Extract names in parentheses under customer "โดย" section. Return null if no clear name in parentheses found
+
+"Customer witness (has signature or not)" - **PDF PATTERNS:** Look for "พยาน" in customer section with names in parentheses. Return "Yes" if found, "No" if missing
+
+"Customer witness (name of the signed person)" - **PDF PATTERNS:** Extract names in parentheses after customer "พยาน". Return null if no clear name in parentheses found
+
+**EXTRACTION PRIORITY:**
+1. Names MUST be extracted from text within parentheses: "( name )"
+2. If no parentheses found for a signature section, return null for name
+3. Distinguish between CP Axtra section (top) and Customer section (bottom)
+4. Look for "โดย" to identify signee lines vs "พยาน" for witness lines

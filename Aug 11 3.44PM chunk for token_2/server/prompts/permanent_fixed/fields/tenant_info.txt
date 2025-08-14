@@ -1,0 +1,30 @@
+Extract tenant-related information and return in JSON format.
+
+**IMPORTANT FOR WEB SOURCES:** If financial fields are not directly visible in the current data section, look for these values in the previously extracted lease terms section or calculate them from year-by-year amounts.
+
+Required fields:
+"Tenant Type" - **PDF PATTERNS:** Look for "Type:" followed by category (e.g., "Type: PN Health & Beauty"). Also check near Unit Number sections. **WEB PATTERNS:** Usually near Unit Number starting with "PN". Extract text after first dash "-". Example: "PN3 - PN Car Service & Maintenance" → return "PN Car Service & Maintenance". If no "PN" prefix, still extract text after dash.
+
+"Tenant selection" - **PDF PATTERNS:** Look for tenant selection status in contract. Check for approval stamps or markings. Default to "No" if not specified. **WEB:** Default to "Approved" for active contracts
+
+"Big Tenant" - Put "No" for now
+
+"Space Design Type" - **WEB:** Extract from tenant category or property type information
+
+"Billing Options" - **WEB:** Default to "Calendar Month" for standard contracts
+
+"Billing Frequency" - **WEB:** Default to "Monthly" for regular rental contracts
+
+"Payment Term" - **WEB:** Look for payment terms or default to "due in 7 days"
+
+"Monthly rental rate" - **PDF PATTERNS:** Look for "ค่าเช่า" followed by amount and "ต่อเดือน". Extract the numeric value. **WEB:** Look for "Year 1 : Monthly Amount of rent" or similar monthly rent values, or extract from lease terms data showing monthly rental amounts
+
+"Monthly Service Rate" - **PDF PATTERNS:** Look for "ค่าบริการ" followed by amount and "ต่อเดือน". Extract the numeric value. **WEB:** Look for "Year 1 : Monthly Amount of service" or similar monthly service values, or extract from lease terms data showing monthly service amounts  
+
+"Rental Deposit" - **PDF PATTERNS:** Look for "เงินประกันการเช่า" or "เงินประกันการเช่าจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Look for "Total Rent Deposits" or deposit information in contract data
+
+"Service Deposit" - **PDF PATTERNS:** Look for "เงินประกันการบริการ" or "เงินประกันการบริการจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Look for "Total Service Deposits" or service deposit information in contract data
+
+"Tenancy Deposit" - **PDF PATTERNS:** Calculate total deposit as Rental Deposit + Service Deposit. **WEB:** Calculate as sum of Rental Deposit + Service Deposit from web data
+
+"Rental Ratio" - Rental ratio percentage

@@ -16,7 +16,11 @@ Compare these fields with flexible matching (allow contextual similarity, differ
 
 "Space (NLA)" - Area in square meters comparison
 
-"Tenant Type" - Find near Unit Number starting with "PN", extract descriptive portion after dash. For web: extract after "PN7 -", for example "PN7 - PN Furniture" → "Furniture"
+"Tenant Type" - **CONTEXT-AWARE MATCHING:** Compare business categories using flexible contextual matching, not exact keyword matching. Look for semantic similarity in business types:
+- Match "PN Health & Beauty" with "Health & Beauty", "Beauty", "Health"
+- Match "PN Food Court" with "Food Court", "Food", "Restaurant"
+- Match "PN Fashion" with "Fashion", "Clothing", "Apparel"
+- **CRITICAL:** Focus on business context, not exact text - allow variations and partial matches
 
 "Proposed lease commencement date" - Compare as calendar dates
 

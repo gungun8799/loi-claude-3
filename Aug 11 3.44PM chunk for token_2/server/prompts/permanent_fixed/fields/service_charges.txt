@@ -1,0 +1,31 @@
+Extract service charge information and return in JSON format.
+
+**CRITICAL MAPPING RULES:**
+- "Common Area Cool Air Service Fee" → Map to "Common area" fields, NOT "in the renting space" fields
+- Only map charges to "in the renting space" if they are specifically for the tenant's individual space, NOT common area services
+- If only "Common Area Cool Air Service Fee" exists, all "in the renting space" fields should be NULL
+
+Required fields:
+"Other service charge before tax (in the renting space)" - Service charge amount for renting space
+
+"Other service charge (in the renting space) Charge description" - CRITICAL: Only extract if there is a specific charge for "in the renting space" that is NOT "Common Area Cool Air Service Fee". If only "Common Area Cool Air Service Fee" exists, this should be NULL.
+
+"Other service charge (in the renting space) start date" - CRITICAL: Only extract if "Other service charge (in the renting space)" amount is greater than 0 and has a specific non-common-area charge. If only "Common Area Cool Air Service Fee" exists, this should be NULL.
+
+"Other service charge (in the renting space) end date" - CRITICAL: Only extract if "Other service charge (in the renting space)" amount is greater than 0 and has a specific non-common-area charge. If only "Common Area Cool Air Service Fee" exists, this should be NULL.
+
+"Other service charge before tax (Common area)" - **WEB PATTERNS:** Look for "Common Area Cool Air Service Fee", "Common area", "Other Monthly Charges" with amounts like "5,880.0000", "6,291.60". Extract the base amount (before tax).
+
+"Other service charge (Common area) Charge description" - **WEB PATTERNS:** Extract description like "Common Area Cool Air Service Fee", "Common Area Service", "Air Conditioning Common Area".
+
+"Other service charge (Common area) start date" - **WEB PATTERNS:** Look for "APPLICABLE START DATE", date ranges like "01-Jul-2025", or use contract commencement date
+
+"Other service charge (Common area) end date" - **WEB PATTERNS:** Look for "APPLICABLE END DATE", date ranges like "30-Jun-2027", or use contract expiry date
+
+"Other service charge before tax (public space)" - If cannot find anything, put 0.00
+
+"Other service charge (public space) Charge description" - Description for public space charges
+
+"Other service charge (public space) start date" - Start date for public space charges
+
+"Other service charge (public space) end date" - End date for public space charges

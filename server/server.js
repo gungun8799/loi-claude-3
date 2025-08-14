@@ -278,6 +278,161 @@ function tryExtractJsonFromPosition(text, startPos, isArray) {
   return null; // Incomplete structure
 }
 
+// ===== ENHANCED ROBUST JSON PARSING FUNCTION =====
+function parseJsonRobustly(input, category) {
+  if (!input || typeof input !== 'string') {
+    console.warn(`[🔧 ${category}] Input is not a valid string`);
+    return null;
+  }
+
+  let cleanedResult = input.trim();
+  console.log(`[🔧 ${category}] Starting robust parsing, length: ${cleanedResult.length}`);
+
+  // Strategy 1: Remove markdown code blocks
+  if (cleanedResult.includes('```json') || cleanedResult.includes('```')) {
+    cleanedResult = cleanedResult.replace(/```json\s*/gi, '').replace(/```/g, '');
+    console.log(`[🔧 ${category}] Removed code blocks`);
+  }
+
+  // Strategy 2: Handle duplicate arrays
+  if (cleanedResult.includes('][')) {
+    console.log(`[🔧 ${category}] Found duplicate arrays, taking first valid array`);
+    const firstArrayEnd = cleanedResult.indexOf('][');
+    cleanedResult = cleanedResult.substring(0, firstArrayEnd + 1);
+  }
+
+  // Strategy 3: Find and extract the JSON array/object with proper bracket counting
+  const firstBracket = cleanedResult.indexOf('[');
+  const firstBrace = cleanedResult.indexOf('{');
+  
+  // Determine if we're looking for array or object
+  let startPos = -1;
+  let isArray = false;
+  
+  if (firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)) {
+    startPos = firstBracket;
+    isArray = true;
+  } else if (firstBrace !== -1) {
+    startPos = firstBrace;
+    isArray = false;
+  }
+
+  if (startPos !== -1) {
+    // Use bracket/brace counting to find the end
+    let depth = 0;
+    let inString = false;
+    let escapeNext = false;
+    const openChar = isArray ? '[' : '{';
+    const closeChar = isArray ? ']' : '}';
+    
+    for (let i = startPos; i < cleanedResult.length; i++) {
+      const char = cleanedResult[i];
+      
+      if (escapeNext) {
+        escapeNext = false;
+        continue;
+      }
+      
+      if (char === '\\') {
+        escapeNext = true;
+        continue;
+      }
+      
+      if (char === '"' && !escapeNext) {
+        inString = !inString;
+        continue;
+      }
+      
+      if (!inString) {
+        if (char === openChar) depth++;
+        else if (char === closeChar) {
+          depth--;
+          if (depth === 0) {
+            // Found complete JSON
+            const jsonCandidate = cleanedResult.substring(startPos, i + 1);
+            console.log(`[🔧 ${category}] Extracted JSON candidate, length: ${jsonCandidate.length}`);
+            
+            try {
+              const parsed = JSON.parse(jsonCandidate);
+              if (Array.isArray(parsed) || (typeof parsed === 'object' && parsed !== null)) {
+                console.log(`[✅ ${category}] Successfully parsed robust JSON`);
+                return parsed;
+              }
+            } catch (parseErr) {
+              console.warn(`[⚠️ ${category}] JSON candidate failed to parse:`, parseErr.message);
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // Strategy 4: Try extractValidJson as fallback
+  const extractedJson = extractValidJson(cleanedResult);
+  if (extractedJson) {
+    try {
+      const parsed = JSON.parse(extractedJson);
+      console.log(`[✅ ${category}] Fallback extractValidJson worked`);
+      return parsed;
+    } catch (e) {
+      console.warn(`[⚠️ ${category}] extractValidJson result failed to parse:`, e.message);
+    }
+  }
+
+  // Strategy 5: Handle truncated JSON by finding last complete object
+  console.log(`[🩹 ${category}] Attempting to fix truncated JSON`);
+  try {
+    let lastCompleteEnd = -1;
+    let braceCount = 0;
+    let inString = false;
+    let escapeNext = false;
+    
+    for (let i = 0; i < cleanedResult.length; i++) {
+      const char = cleanedResult[i];
+      
+      if (escapeNext) {
+        escapeNext = false;
+        continue;
+      }
+      
+      if (char === '\\' && inString) {
+        escapeNext = true;
+        continue;
+      }
+      
+      if (char === '"' && !escapeNext) {
+        inString = !inString;
+        continue;
+      }
+      
+      if (!inString) {
+        if (char === '{') braceCount++;
+        else if (char === '}') {
+          braceCount--;
+          if (braceCount === 0) {
+            lastCompleteEnd = i;
+          }
+        }
+      }
+    }
+    
+    if (lastCompleteEnd > 0) {
+      const fixedJson = cleanedResult.substring(0, lastCompleteEnd + 1) + '\n]';
+      const parsed = JSON.parse(fixedJson);
+      if (Array.isArray(parsed)) {
+        console.log(`[✅ ${category}] Successfully fixed truncated JSON - ${parsed.length} fields`);
+        return parsed;
+      }
+    }
+  } catch (truncErr) {
+    console.warn(`[❌ ${category}] Failed to fix truncated JSON:`, truncErr.message);
+  }
+
+  console.warn(`[❌ ${category}] All robust parsing strategies failed`);
+  return null;
+}
+
 
 const FOLDER_PATH = path.join(process.cwd(), 'contracts');
 const storage = multer.diskStorage({
@@ -305,6 +460,88 @@ const __dirname = dirname(__filename);
 const browserSessions = new Map();
 // Env and Express setup
 dotenv.config();
+
+// ===== ROBUST RETRY UTILITY FOR PUPPETEER NAVIGATION =====
+async function retryWithBackoff(operation, maxRetries = 5, baseDelay = 2000, operationName = 'operation') {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      console.log(`[RETRY] ${operationName} - Attempt ${attempt}/${maxRetries}`);
+      const result = await operation();
+      console.log(`[RETRY] ✅ ${operationName} succeeded on attempt ${attempt}`);
+      return result;
+    } catch (error) {
+      console.log(`[RETRY] ❌ ${operationName} failed on attempt ${attempt}: ${error.message}`);
+      
+      if (attempt === maxRetries) {
+        console.log(`[RETRY] 🚫 ${operationName} failed after ${maxRetries} attempts. Giving up.`);
+        throw new Error(`${operationName} failed after ${maxRetries} attempts: ${error.message}`);
+      }
+      
+      // Exponential backoff with jitter
+      const delay = baseDelay * Math.pow(2, attempt - 1) + Math.random() * 1000;
+      console.log(`[RETRY] ⏳ Waiting ${Math.round(delay)}ms before retry...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+
+// ===== ROBUST NAVIGATION FUNCTIONS =====
+async function robustClickSubmenu(page, submenuText, contractNumber) {
+  return await retryWithBackoff(async () => {
+    // Hover over Lease menu first
+    await page.evaluate(() => {
+      const leaseMenu = [...document.querySelectorAll('a')].find(el => el.textContent.trim() === 'Lease');
+      if (leaseMenu) leaseMenu.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    // Try to click the submenu
+    const clicked = await page.evaluate((menuText) => {
+      const links = [...document.querySelectorAll('a')];
+      const target = links.find(el => el.textContent.trim() === menuText);
+      if (target) {
+        target.click();
+        return true;
+      }
+      return false;
+    }, submenuText);
+    
+    if (!clicked) {
+      throw new Error(`Could not find or click ${submenuText} submenu`);
+    }
+    
+    return true;
+  }, 8, 3000, `Clicking ${submenuText} submenu`);
+}
+
+async function robustWaitForElement(page, selector, timeout = 30000) {
+  return await retryWithBackoff(async () => {
+    const element = await page.waitForSelector(selector, { timeout: timeout });
+    if (!element) {
+      throw new Error(`Element ${selector} not found`);
+    }
+    return element;
+  }, 5, 2000, `Waiting for element ${selector}`);
+}
+
+async function robustClickMeterSubmenu(page) {
+  return await retryWithBackoff(async () => {
+    const clicked = await page.evaluate(() => {
+      const menu = document.querySelector('#menu_MenuLiteralDiv > ul > li:nth-child(25) ul');
+      if (!menu) return false;
+      const a = Array.from(menu.querySelectorAll('a'))
+        .find(x => x.textContent.trim() === 'Meter');
+      if (a) { a.click(); return true; }
+      return false;
+    });
+    
+    if (!clicked) {
+      throw new Error('Could not find or click Meter submenu');
+    }
+    
+    return true;
+  }, 6, 2500, 'Clicking Meter submenu');
+}
 
 // Lotus LLM Configuration
 const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
@@ -397,7 +634,10 @@ app.post('/api/process-pdf', async (req, res) => {
 
   try {
     // Open Puppeteer and navigate to the extraction page
-    const browser = await puppeteer.launch({ headless: false });
+    const browser = await puppeteer.launch({ 
+      headless: false,
+      protocolTimeout: 300000 // 5 minutes timeout
+    });
     const page = await browser.newPage();
     page.setDefaultTimeout(0); // Disable all timeouts
     page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -540,7 +780,7 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
   const promptManager = new PromptManager();
   let promptTemplate;
   try {
-    promptTemplate = promptManager.createLegacyExtractionPrompt(contractType);
+    promptTemplate = promptManager.createLegacyExtractionPrompt(contractType, 'pdf');
     console.log(`[✅ Loaded modular extraction prompt for ${contractType}]`);
   } catch (err) {
     console.error('[❌ Failed to load extraction prompt]', err);
@@ -602,23 +842,38 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
     fs.unlinkSync(localFilePath);
   }
 
-  // === Lotus LLM Processing ===
-  const finalPrompt = `${promptTemplate}\n\nText:\n${combinedText}`;
-  
-  let lotusText;
-  const maxRetries = 3;
-  
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  // === Helper function to chunk text for token limits ===
+  function chunkText(text, numChunks = 50) {
+    const words = text.split(/\s+/);
+    const wordsPerChunk = Math.ceil(words.length / numChunks);
+    const chunks = [];
+    
+    for (let i = 0; i < numChunks; i++) {
+      const start = i * wordsPerChunk;
+      const end = Math.min(start + wordsPerChunk, words.length);
+      const chunk = words.slice(start, end).join(' ');
+      if (chunk.trim()) {
+        chunks.push(chunk.trim());
+      }
+    }
+    
+    return chunks;
+  }
+
+  // === Quick contract type determination ===
+  async function determineContractType(text) {
+    const shortText = text.substring(0, 5000); // Use first 5k chars for quick analysis
+    
     try {
       const response = await axios.post(LOTUS_LLM_URL, {
         model: 'default',
         messages: [
-          { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
-          { role: 'user', content: finalPrompt }
+          { role: 'system', content: 'You are a contract classifier. Analyze the text and return ONLY "permanent_fixed" or "service_express" based on contract type.' },
+          { role: 'user', content: `Analyze this contract text and determine if it is "permanent_fixed" or "service_express" type. Look for indicators like lease terms, payment structure, contract duration. Return only one word: "permanent_fixed" or "service_express".\n\nText:\n${shortText}` }
         ],
         temperature: 0.1,
-        max_tokens: 5000,
-        chat_template_kwargs: { enable_thinking: true }
+        max_tokens: 50,
+        chat_template_kwargs: { enable_thinking: false }
       }, {
         headers: {
           'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -627,55 +882,510 @@ app.post('/api/extract-text', upload.array('files'), async (req, res) => {
         timeout: 30000
       });
       
-      lotusText = response.data.choices[0].message.content;
+      const result = response.data.choices[0].message.content.trim().toLowerCase();
+      return result.includes('service_express') ? 'service_express' : 'permanent_fixed';
       
-      // Strip think tags first
-      lotusText = stripThinkTags(lotusText);
+    } catch (error) {
+      console.warn('[⚠️ Contract type determination failed, defaulting to permanent_fixed]', error.message);
+      return 'permanent_fixed';
+    }
+  }
+
+  // === Field-specific intelligent chunking ===
+  // NOTE: This function has been replaced by sequentialProcessor.processSequential for cleaner, more consistent field extraction
+  // Keeping it commented for reference during transition period
+  /*
+  async function processWithFieldSpecificChunking(text, contractType, dataSource = 'pdf') {
+    console.log(`[🧠 Smart field-specific processing] Contract type: ${contractType}, Data source: ${dataSource}`);
+    
+    // Helper function to load prompts based on data source
+    const loadPrompt = (contractType, fieldName, dataSource) => {
+      const fieldsDir = dataSource === 'web' ? 'fields_web' : 'fields_pdf';
+      const promptPath = path.join(__dirname, 'prompts', contractType, fieldsDir, `${fieldName}.txt`);
       
-      // Check if response is JSON-like
-      if (lotusText && !lotusText.trim().includes('{') && !lotusText.trim().includes('[')) {
-        console.error('[⚠️ Lotus LLM returned plain text instead of JSON, retrying...]');
-        console.error('[📝 Response preview]:', lotusText.substring(0, 200));
-        
-        if (attempt === maxRetries) {
-          throw new Error('Lotus LLM consistently returning plain text instead of JSON');
+      // For Service Express, use the new structure; for Permanent Fixed, fall back to old structure if new doesn't exist
+      if (contractType === 'service_express' || fs.existsSync(promptPath)) {
+        return fs.readFileSync(promptPath, 'utf8');
+      } else {
+        // Fallback for Permanent Fixed until it's restructured
+        const fallbackPath = path.join(__dirname, 'prompts', contractType, 'fields', `${fieldName}.txt`);
+        return fs.readFileSync(fallbackPath, 'utf8');
+      }
+    };
+    
+    // Define field-specific prompts for each contract type
+    const fieldPrompts = {
+      permanent_fixed: [
+        { 
+          name: 'basic_info',
+          prompt: loadPrompt('permanent_fixed', 'basic_info', dataSource),
+          keywords: ['contract number', 'building name', 'building id', 'brand name', 'customer name', 'unit id', 'space', 'commencement'],
+          priority: 1
+        },
+        { 
+          name: 'tenant_info',
+          prompt: loadPrompt('permanent_fixed', 'tenant_info', dataSource),
+          keywords: ['tenant type', 'billing', 'payment', 'monthly rental', 'service rate', 'deposit'],
+          priority: 2
+        },
+        { 
+          name: 'lease_terms',
+          prompt: loadPrompt('permanent_fixed', 'lease_terms', dataSource),
+          keywords: ['year 1', 'year 2', 'lease type', 'tax rate', 'contract start', 'contract end', 'charge type', 'amount', 'ค่าเช่า', 'ค่าบริการ', 'ต่อเดือน', 'เงินประกัน', 'ภาษีที่ดิน', 'อัตราร้อยละ', 'ระยะเวลาการเช่า'],
+          priority: 3
+        },
+        {
+          name: 'service_charges',
+          prompt: loadPrompt('permanent_fixed', 'service_charges', dataSource),
+          keywords: ['service charge', 'ค่าบริการพิเศษ', 'common area', 'พื้นที่ส่วนกลาง', 'cool air', 'ไอเย็น', '6. ค่าบริการพิเศษ', 'เดือนละ', 'ค่าเช่าและค่าบริการ'],
+          priority: 4
+        },
+        {
+          name: 'utilities',
+          prompt: loadPrompt('permanent_fixed', 'utilities', dataSource),
+          keywords: ['utility', 'ค่าน้ำ', 'ค่าไฟฟ้า', 'water', 'electricity', 'สาธารณูปโภค'],
+          priority: 5
+        },
+        {
+          name: 'signatures',
+          prompt: loadPrompt('permanent_fixed', 'signatures', dataSource),
+          keywords: ['ลงลายมือชื่อ', 'ผู้ให้เช่า', 'ผู้เช่า', 'พยาน', 'signature', 'witness', 'ซีพี เอ็กซ์ตร้า', 'จึงลงลายมือชื่อไว้เป็นหลักฐานต่อหน้าพยาน', 'โดย', 'ประทับตรา', 'บริษัท'],
+          priority: 6
+        },
+        {
+          name: 'citizen_id',
+          prompt: loadPrompt('permanent_fixed', 'citizen_id', dataSource),
+          keywords: ['citizen id', 'เลขประจำตัวประชาชน', 'identification', 'บัตรประชาชน', 'หนังสือรับรอง', 'certificate', 'ทะเบียนนิติบุคคล', 'กรรมการของบริษัท', 'ออกให้ ณ วันที่', 'ชื่อตัวและชื่อสกุล', 'กรมพัฒนาธุรกิจการค้า'],
+          priority: 7
         }
-        
-        // Add explicit JSON instruction to prompt for retry
-        const retryPrompt = `${finalPrompt}\n\nIMPORTANT: Return ONLY valid JSON format, no explanatory text.`;
-        const retryResponse = await axios.post(LOTUS_LLM_URL, {
+      ],
+      service_express: [
+        { 
+          name: 'basic_info',
+          prompt: loadPrompt('service_express', 'basic_info', dataSource),
+          keywords: ['contract number', 'building name', 'building id', 'brand name', 'customer name', 'unit id', 'space', 'commencement'],
+          priority: 1
+        },
+        { 
+          name: 'tenant_info',
+          prompt: loadPrompt('service_express', 'tenant_info', dataSource),
+          keywords: ['tenant type', 'billing', 'payment', 'monthly rental', 'service rate', 'deposit'],
+          priority: 2
+        },
+        { 
+          name: 'lease_terms',
+          prompt: loadPrompt('service_express', 'lease_terms', dataSource),
+          keywords: ['year 1', 'year 2', 'lease type', 'tax rate', 'contract start', 'contract end', 'charge type', 'amount', 'ค่าเช่า', 'ค่าบริการ', 'ต่อเดือน', 'เงินประกัน', 'ภาษีที่ดิน', 'อัตราร้อยละ', 'ระยะเวลาการเช่า'],
+          priority: 3
+        },
+        {
+          name: 'service_charges',
+          prompt: loadPrompt('service_express', 'service_charges', dataSource),
+          keywords: ['service charge', 'ค่าบริการพิเศษ', 'common area', 'พื้นที่ส่วนกลาง', 'cool air', 'ไอเย็น', '6. ค่าบริการพิเศษ', 'เดือนละ', 'ค่าเช่าและค่าบริการ'],
+          priority: 4
+        },
+        {
+          name: 'utilities',
+          prompt: loadPrompt('service_express', 'utilities', dataSource),
+          keywords: ['utility', 'ค่าน้ำ', 'ค่าไฟฟ้า', 'water', 'electricity', 'สาธารณูปโภค'],
+          priority: 5
+        },
+        {
+          name: 'signatures',
+          prompt: loadPrompt('service_express', 'signatures', dataSource),
+          keywords: ['ลงลายมือชื่อ', 'ผู้ให้เช่า', 'ผู้เช่า', 'พยาน', 'signature', 'witness', 'ซีพี เอ็กซ์ตร้า', 'จึงลงลายมือชื่อไว้เป็นหลักฐานต่อหน้าพยาน', 'โดย', 'ประทับตรา', 'บริษัท'],
+          priority: 6
+        },
+        {
+          name: 'citizen_id',
+          prompt: loadPrompt('service_express', 'citizen_id', dataSource),
+          keywords: ['citizen id', 'เลขประจำตัวประชาชน', 'identification', 'บัตรประชาชน', 'หนังสือรับรอง', 'certificate', 'ทะเบียนนิติบุคคล', 'กรรมการของบริษัท', 'ออกให้ ณ วันที่', 'ชื่อตัวและชื่อสกุล', 'กรมพัฒนาธุรกิจการค้า'],
+          priority: 7
+        }
+      ]
+    };
+
+    const prompts = fieldPrompts[contractType] || fieldPrompts.permanent_fixed;
+    const fieldResults = {};
+    
+    // Process each field type separately
+    for (const fieldSpec of prompts) {
+      console.log(`[📋 Processing field] ${fieldSpec.name}`);
+      
+      try {
+        const result = await processFieldFromText(text, fieldSpec);
+        fieldResults[fieldSpec.name] = result;
+        console.log(`[✅ Field ${fieldSpec.name} processed successfully]`);
+      } catch (error) {
+        console.error(`[❌ Field ${fieldSpec.name} failed]`, error.message);
+        fieldResults[fieldSpec.name] = `{"error": "Failed to process ${fieldSpec.name}: ${error.message}"}`;
+      }
+    }
+    
+    // Merge all field results into a single comprehensive JSON
+    const mergedResult = await mergeFieldResults(fieldResults);
+    return mergedResult;
+  }
+
+  // Process a specific field from the full text
+  async function processFieldFromText(text, fieldSpec) {
+    // Find the most relevant chunks for this field type
+    const relevantChunks = findRelevantChunks(text, fieldSpec.keywords);
+    
+    let fieldAttempt = 1;
+    const maxAttempts = 3;
+    
+    while (fieldAttempt <= maxAttempts) {
+      try {
+        const response = await axios.post(LOTUS_LLM_URL, {
           model: 'default',
           messages: [
-            { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
-            { role: 'user', content: retryPrompt }
+            { role: 'system', content: 'You are a contract analysis assistant. Extract only the requested field information and return valid JSON.' },
+            { role: 'user', content: `${fieldSpec.prompt}\n\nRelevant text sections:\n${relevantChunks}` }
           ],
           temperature: 0.1,
-          max_tokens: 5000,
-          chat_template_kwargs: { enable_thinking: true }
+          max_tokens: 2000,
+          chat_template_kwargs: { enable_thinking: false }
         }, {
           headers: {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
             'Content-Type': 'application/json'
           },
-          timeout: 30000
+          timeout: 120000
         });
-        lotusText = stripThinkTags(retryResponse.data.choices[0].message.content);
+        
+        let result = response.data.choices[0].message.content;
+        
+        // Clean up response if needed
+        if (result.includes('```json')) {
+          result = result.replace(/```json\n?/, '').replace(/```$/, '').trim();
+        }
+        
+        return result;
+        
+      } catch (error) {
+        console.warn(`[⚠️ Field ${fieldSpec.name} attempt ${fieldAttempt} failed]`, error.message);
+        
+        if (error.response?.status === 400 && fieldAttempt === maxAttempts) {
+          // If still getting 400 errors, try with smaller text chunks
+          const smallerChunks = relevantChunks.substring(0, 8000); // Limit to ~8k chars
+          const retryResponse = await axios.post(LOTUS_LLM_URL, {
+            model: 'default',
+            messages: [
+              { role: 'system', content: 'Extract field information from this text and return JSON.' },
+              { role: 'user', content: `${fieldSpec.prompt.substring(0, 1000)}\n\nText:\n${smallerChunks}` }
+            ],
+            temperature: 0.1,
+            max_tokens: 1500,
+            chat_template_kwargs: { enable_thinking: false }
+          }, {
+            headers: {
+              'Authorization': `Bearer ${LOTUS_API_KEY}`,
+              'Content-Type': 'application/json'
+            },
+            timeout: 60000
+          });
+          
+          return retryResponse.data.choices[0].message.content;
+        }
+        
+        const waitTime = 1000 * fieldAttempt;
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+        fieldAttempt++;
+      }
+    }
+  }
+
+  // Find text chunks most relevant to specific field keywords
+  function findRelevantChunks(text, keywords) {
+    // Use longer chunks for signature and certificate fields to avoid fragmentation
+    const isSignatureOrCertificate = keywords.some(k => 
+      k.includes('ลงลายมือชื่อ') || 
+      k.includes('signature') || 
+      k.includes('certificate') ||
+      k.includes('หนังสือรับรอง') ||
+      k.includes('ทะเบียน')
+    );
+    
+    if (isSignatureOrCertificate) {
+      // For signatures and certificates, use paragraph-based chunking
+      const paragraphs = text.split(/\n\s*\n/);
+      const relevantParagraphs = [];
+      
+      for (const paragraph of paragraphs) {
+        const lowerParagraph = paragraph.toLowerCase();
+        const relevanceScore = keywords.reduce((score, keyword) => {
+          const keywordCount = (lowerParagraph.match(new RegExp(keyword.toLowerCase(), 'g')) || []).length;
+          return score + keywordCount;
+        }, 0);
+        
+        if (relevanceScore > 0 || paragraph.length > 500) { // Include large paragraphs that might contain structured data
+          relevantParagraphs.push({ paragraph, score: relevanceScore });
+        }
       }
       
-      console.log('[✅ PDF extraction Lotus LLM API call successful]');
-      break;
-    } catch (fetchError) {
-      console.warn(`[⚠️ PDF extraction attempt ${attempt}/${maxRetries} failed]`, fetchError.message);
+      // Sort by relevance and take top matches
+      relevantParagraphs.sort((a, b) => b.score - a.score);
+      const topParagraphs = relevantParagraphs.slice(0, 10).map(item => item.paragraph);
       
-      if (attempt === maxRetries) {
-        console.error('[❌ All PDF extraction attempts failed]');
-        throw new Error(`PDF extraction Lotus LLM API failed after ${maxRetries} attempts: ${fetchError.message}`);
+      // If no relevant paragraphs, use broader search
+      if (topParagraphs.length === 0) {
+        // Look for signature section at the end
+        const textLength = text.length;
+        const lastQuarter = text.substring(Math.max(0, textLength - textLength/4));
+        return lastQuarter.substring(0, 15000);
       }
       
-      // Wait before retry (exponential backoff)
-      const waitTime = 1000 * Math.pow(2, attempt - 1); // 1s, 2s, 4s
-      console.log(`[⏳ PDF extraction waiting ${waitTime}ms before retry...]`);
-      await new Promise(resolve => setTimeout(resolve, waitTime));
+      return topParagraphs.join('\n\n').substring(0, 20000); // Larger limit for these fields
+    }
+    
+    // Standard sentence-based chunking for other fields
+    const sentences = text.split(/[.!?。]\s+/);
+    const relevantSentences = [];
+    
+    for (const sentence of sentences) {
+      const lowerSentence = sentence.toLowerCase();
+      const relevanceScore = keywords.reduce((score, keyword) => {
+        return score + (lowerSentence.includes(keyword.toLowerCase()) ? 1 : 0);
+      }, 0);
+      
+      if (relevanceScore > 0) {
+        relevantSentences.push({ sentence, score: relevanceScore });
+      }
+    }
+    
+    // Sort by relevance and take top matches
+    relevantSentences.sort((a, b) => b.score - a.score);
+    const topSentences = relevantSentences.slice(0, 20).map(item => item.sentence);
+    
+    // If no relevant sentences found, take first 10000 chars
+    if (topSentences.length === 0) {
+      return text.substring(0, 10000);
+    }
+    
+    return topSentences.join(' ').substring(0, 15000);
+  }
+
+  // Merge field-specific results into comprehensive JSON
+  async function mergeFieldResults(fieldResults) {
+    const mergedData = {};
+    
+    for (const [fieldName, resultStr] of Object.entries(fieldResults)) {
+      try {
+        const fieldData = JSON.parse(resultStr);
+        Object.assign(mergedData, fieldData);
+      } catch (parseError) {
+        console.warn(`[⚠️ Failed to parse ${fieldName} result, including as text]`);
+        mergedData[`${fieldName}_raw`] = resultStr;
+      }
+    }
+    
+    return JSON.stringify(mergedData, null, 2);
+  }
+  */
+
+  // === Legacy adaptive chunking (fallback) ===
+  async function processWithAdaptiveChunking(text, promptTemplate, numChunks = 50) {
+    console.log(`[📊 Legacy chunking with ${numChunks} chunks] Text length: ${text.length} chars`);
+    
+    const textChunks = chunkText(text, numChunks);
+    const chunkResults = [];
+    let has400Error = false;
+    
+    for (let chunkIndex = 0; chunkIndex < textChunks.length; chunkIndex++) {
+      const chunk = textChunks[chunkIndex];
+      const chunkPrompt = `${promptTemplate}\n\nText (Part ${chunkIndex + 1} of ${textChunks.length}):\n${chunk}`;
+      
+      // Estimate tokens for this chunk request
+      const chunkRequestTokens = Math.round((chunkPrompt.length / 4) + 100); // Rough estimation: 4 chars per token + system message
+      console.log(`[📄 Processing chunk ${chunkIndex + 1}/${textChunks.length}] ${chunk.split(/\s+/).length} words, ~${chunkRequestTokens} estimated tokens`);
+      
+      // Safety check - if this chunk is still too large, try with more chunks
+      if (chunkRequestTokens > 20000) {
+        console.warn(`[⚠️ Chunk ${chunkIndex + 1} still too large (${chunkRequestTokens} tokens), retrying with more chunks]`);
+        return await processWithAdaptiveChunking(text, promptTemplate, numChunks + 25);
+      }
+      
+      let chunkAttempt = 1;
+      const maxAttempts = 3;
+      
+      while (chunkAttempt <= maxAttempts) {
+        try {
+          const response = await axios.post(LOTUS_LLM_URL, {
+            model: 'default',
+            messages: [
+              { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+              { role: 'user', content: chunkPrompt }
+            ],
+            temperature: 0.1,
+            max_tokens: 1500, // Extremely conservative - keep total under 25k
+            chat_template_kwargs: { enable_thinking: false }
+          }, {
+            headers: {
+              'Authorization': `Bearer ${LOTUS_API_KEY}`,
+              'Content-Type': 'application/json'
+            },
+            timeout: 120000
+          });
+          
+          let chunkLotusText = response.data.choices[0].message.content;
+          
+          // Check if response is JSON-like
+          if (chunkLotusText && !chunkLotusText.trim().includes('{') && !chunkLotusText.trim().includes('[')) {
+            console.error(`[⚠️ Chunk ${chunkIndex + 1} returned plain text, retrying...]`);
+            
+            const retryPrompt = `${chunkPrompt}\n\nIMPORTANT: Return ONLY valid JSON format, no explanatory text.`;
+            const retryResponse = await axios.post(LOTUS_LLM_URL, {
+              model: 'default',
+              messages: [
+                { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+                { role: 'user', content: retryPrompt }
+              ],
+              temperature: 0.1,
+              max_tokens: 2000,
+              chat_template_kwargs: { enable_thinking: false }
+            }, {
+              headers: {
+                'Authorization': `Bearer ${LOTUS_API_KEY}`,
+                'Content-Type': 'application/json'
+              },
+              timeout: 120000
+            });
+            chunkLotusText = retryResponse.data.choices[0].message.content;
+          }
+          
+          chunkResults.push(chunkLotusText);
+          console.log(`[✅ PDF extraction chunk ${chunkIndex + 1}/${textChunks.length} successful]`);
+          break;
+          
+        } catch (fetchError) {
+          console.warn(`[⚠️ PDF extraction chunk ${chunkIndex + 1} attempt ${chunkAttempt} failed]`, fetchError.message);
+          
+          // Check for 400 error
+          if (fetchError.response?.status === 400) {
+            has400Error = true;
+            console.warn(`[📊 400 Error detected] Will try with more chunks if this continues`);
+          }
+          
+          if (chunkAttempt === maxAttempts) {
+            // If this is the last attempt for this chunk and we got 400 errors, try with more chunks
+            if (has400Error && numChunks < 100) {
+              console.log(`[🔄 400 errors detected, retrying entire text with ${numChunks + 25} chunks]`);
+              return await processWithAdaptiveChunking(text, promptTemplate, numChunks + 25);
+            }
+            throw new Error(`Failed to process chunk ${chunkIndex + 1} after ${maxAttempts} attempts`);
+          }
+          
+          // Wait before retry
+          const waitTime = Math.min(1000 * Math.pow(2, chunkAttempt - 1), 30000);
+          console.log(`[⏳ PDF extraction chunk ${chunkIndex + 1} waiting ${waitTime}ms before retry...]`);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
+          chunkAttempt++;
+        }
+      }
+    }
+    
+    return chunkResults.join('\n\n');
+  }
+
+  // === Lotus LLM Processing with Chunking ===
+  // Check if text is too large and needs chunking
+  const estimatedTokens = combinedText.split(/\s+/).length * 1.3; // Rough token estimation
+  const MAX_TOKENS = 1000; // Ultra conservative - force aggressive chunking
+  
+  let lotusText;
+  let attempt = 1;
+  
+  if (estimatedTokens > MAX_TOKENS) {
+    console.log(`[🧠 Large text detected] Estimated ${Math.round(estimatedTokens)} tokens, using smart field-specific processing`);
+    
+    // First, quickly determine contract type for proper field selection
+    const contractType = await determineContractType(combinedText);
+    console.log(`[🔍 Contract type determined] ${contractType}`);
+    
+    try {
+      // Use the cleaner sequential processor for field extraction
+      const extractedFields = await sequentialProcessor.processSequential(combinedText, contractType, 'pdf');
+      lotusText = JSON.stringify(extractedFields, null, 2);
+      console.log(`[✅ Sequential field extraction completed] ${Object.keys(extractedFields).length} fields extracted`);
+    } catch (error) {
+      console.error('[❌ Sequential field extraction failed, falling back to legacy method]', error.message);
+      lotusText = await processWithAdaptiveChunking(combinedText, promptTemplate, 50);
+    }
+    
+  } else {
+    // Process normally for small texts
+    const finalPrompt = `${promptTemplate}\n\nText:\n${combinedText}`;
+    
+    while (true) {
+      try {
+        const response = await axios.post(LOTUS_LLM_URL, {
+          model: 'default',
+          messages: [
+            { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+            { role: 'user', content: finalPrompt }
+          ],
+          temperature: 0.1,
+          max_tokens: 1500,
+          chat_template_kwargs: { enable_thinking: false }
+        }, {
+          headers: {
+            'Authorization': `Bearer ${LOTUS_API_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 120000
+        });
+        
+        lotusText = response.data.choices[0].message.content;
+        
+        // Check if response is JSON-like
+        if (lotusText && !lotusText.trim().includes('{') && !lotusText.trim().includes('[')) {
+          console.error('[⚠️ Lotus LLM returned plain text instead of JSON, retrying...]');
+          console.error('[📝 Response preview]:', lotusText.substring(0, 200));
+          
+          const retryPrompt = `${finalPrompt}\n\nIMPORTANT: Return ONLY valid JSON format, no explanatory text.`;
+          const retryResponse = await axios.post(LOTUS_LLM_URL, {
+            model: 'default',
+            messages: [
+              { role: 'system', content: 'You are a helpful assistant that extracts information from documents and returns only valid JSON.' },
+              { role: 'user', content: retryPrompt }
+            ],
+            temperature: 0.1,
+            max_tokens: 5000,
+            chat_template_kwargs: { enable_thinking: false }
+          }, {
+            headers: {
+              'Authorization': `Bearer ${LOTUS_API_KEY}`,
+              'Content-Type': 'application/json'
+            },
+            timeout: 120000
+          });
+          lotusText = retryResponse.data.choices[0].message.content;
+        }
+        
+        console.log('[✅ PDF extraction Lotus LLM API call successful]');
+        break;
+        
+      } catch (fetchError) {
+        console.warn(`[⚠️ PDF extraction attempt ${attempt} failed]`, fetchError.message);
+        
+        // Log detailed error information for debugging
+        if (fetchError.response) {
+          console.warn(`[📊 Error Status] ${fetchError.response.status} - ${fetchError.response.statusText}`);
+          if (fetchError.response.data) {
+            console.warn(`[📋 Error Data]`, JSON.stringify(fetchError.response.data, null, 2));
+          }
+          if (fetchError.response.headers) {
+            console.warn(`[📄 Response Headers]`, JSON.stringify(fetchError.response.headers, null, 2));
+          }
+        }
+        
+        // Wait before retry (exponential backoff with max cap)
+        const waitTime = Math.min(1000 * Math.pow(2, Math.min(attempt - 1, 6)), 60000); // Cap at 60 seconds
+        console.log(`[⏳ PDF extraction waiting ${waitTime}ms before retry...]`);
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+        attempt++;
+      }
     }
   }
 
@@ -978,14 +1688,20 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
           // Ignore close errors
         }
         browserSessions.delete(systemType);
-        browser = await puppeteer.launch({ headless: false });
+        browser = await puppeteer.launch({ 
+          headless: false,
+          protocolTimeout: 300000 // 5 minutes timeout
+        });
         const page = await browser.newPage();
         page.setDefaultTimeout(0); // Disable all timeouts
         page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
         browserSessions.set(systemType, { browser, page });
       }
     } else {
-      browser = await puppeteer.launch({ headless: false });
+      browser = await puppeteer.launch({ 
+        headless: false,
+        protocolTimeout: 300000 // 5 minutes timeout
+      });
       const page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
       page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -1052,22 +1768,14 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
         });
         await new Promise(r => setTimeout(r, 10000));
 
-        // Click "Meter" submenu
+        // Click "Meter" submenu with robust retry
         console.log('[Sequential Utility] clicking Meter submenu');
-        const clickedMeter = await popup.evaluate(() => {
-          const menu = document.querySelector('#menu_MenuLiteralDiv > ul > li:nth-child(25) ul');
-          if (!menu) return false;
-          const a = Array.from(menu.querySelectorAll('a'))
-            .find(x => x.textContent.trim() === 'Meter');
-          if (a) { a.click(); return true; }
-          return false;
-        });
-        if (!clickedMeter) throw new Error('Could not click Meter submenu');
+        await robustClickMeterSubmenu(popup);
         console.log('[Sequential Utility] Meter submenu clicked');
 
         // Wait & switch to bottom iframe
         await new Promise(r => setTimeout(r, 10000));
-        const frameHandle = await popup.waitForSelector('iframe[name="frameBottom"]', { timeout: 20000 });
+        const frameHandle = await robustWaitForElement(popup, 'iframe[name="frameBottom"]', 20000);
         const frame = await frameHandle.contentFrame();
        
         await new Promise(r => setTimeout(r, 10000));
@@ -1108,8 +1816,17 @@ app.post('/api/scrape-url-sequential', async (req, res) => {
         const meterPromptPath = path.join(__dirname, 'prompts', 'meter_check.txt');
         if (fs.existsSync(meterPromptPath)) {
           const meterTemplate = fs.readFileSync(meterPromptPath, 'utf8');
-          const meterPrompt = `${meterTemplate}\n\nMeter page content:\n${utilityRaw}`;
-          console.log('[Sequential Meter Validation] sending to Lotus LLM');
+          
+          // Add contract type and utility charges info for LO contracts
+          const isLOContract = contractNumber && contractNumber.includes('LO');
+          const contractInfo = isLOContract ? `\n\nCONTRACT_TYPE: LO
+WEB UTILITY CHARGES:
+- Utilities charge (Electricity): ${extractedData['Utilities charge (Electricity)'] || 0}
+- Utilities charge (water): ${extractedData['Utilities charge (water)'] || 0}  
+- Utilities charge (cooking gas): ${extractedData['Utilities charge (cooking gas)'] || 0}` : '\n\nCONTRACT_TYPE: NON-LO';
+          
+          const meterPrompt = `${meterTemplate}${contractInfo}\n\nMeter page content:\n${utilityRaw}`;
+          console.log('[Sequential Meter Validation] sending to Lotus LLM with contract info:', contractInfo.replace('\n', ' '));
           
           // Use Lotus LLM API for meter validation
           const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
@@ -1308,7 +2025,7 @@ app.post('/api/process-sheet', async (req, res) => {
       ],
       temperature: 0.1,
       max_tokens: 5000,
-      chat_template_kwargs: { enable_thinking: true }
+      chat_template_kwargs: { enable_thinking: true } // Enable thinking for better reasoning
     }, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -1381,26 +2098,8 @@ app.post('/api/scrape-url', async (req, res) => {
     await page.mouse.click(5, 5);
     await new Promise(resolve => setTimeout(resolve, 500));
 
-    await page.evaluate(() => {
-      const leaseMenu = [...document.querySelectorAll('a')].find(el => el.textContent.trim() === 'Lease');
-      if (leaseMenu) leaseMenu.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    });
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    const submenuClicked = await page.evaluate((submenuText) => {
-      const links = [...document.querySelectorAll('a')];
-      const target = links.find(el => el.textContent.trim() === submenuText);
-      if (target) {
-        target.click();
-        return true;
-      }
-      return false;
-    }, submenuText);
-
-    if (!submenuClicked) {
-      console.error(`❌ Could not click ${submenuText}`);
-      throw new Error(`❌ Could not click ${submenuText}`);
-    }
+    // Use robust retry mechanism for clicking submenu
+    await robustClickSubmenu(page, submenuText, contractNumber);
 
     console.log(`✅ ${submenuText} clicked`);
     await new Promise(resolve => setTimeout(resolve, 10000));
@@ -1545,7 +2244,7 @@ app.post('/api/scrape-url', async (req, res) => {
             await popup.click(selector);
             console.log(`[Simplicity] ✅ Expanded: ${selector}`);
             console.log(`[Simplicity] Waiting 7 seconds for expansion to complete...`);
-            await new Promise(resolve => setTimeout(resolve, 7000));
+            await new Promise(resolve => setTimeout(resolve, 3000));
           } else {
             console.log(`[Simplicity] Already expanded: ${selector}`);
           }
@@ -1563,7 +2262,7 @@ app.post('/api/scrape-url', async (req, res) => {
       const promptManager = new PromptManager();
       let promptTemplate;
       try {
-        promptTemplate = promptManager.createLegacyExtractionPrompt(contractType);
+        promptTemplate = promptManager.createLegacyExtractionPrompt(contractType, 'web');
         console.log(`[✅ Loaded modular extraction prompt for ${contractType}]`);
       } catch (err) {
         console.error(`[❌ Failed to load extraction prompt for ${contractType}]`, err);
@@ -1579,11 +2278,11 @@ app.post('/api/scrape-url', async (req, res) => {
       const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
       
       let lotusText;
-      const maxRetries = 3;
+      let attempt = 1;
       
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      while (true) {
         try {
-          console.log(`[🔄 Lotus LLM web scraping attempt ${attempt}/${maxRetries}]`);
+          console.log(`[🔄 Lotus LLM web scraping attempt ${attempt}]`);
           
           const response = await axios.post(LOTUS_LLM_URL, {
             model: 'default',
@@ -1609,23 +2308,19 @@ app.post('/api/scrape-url', async (req, res) => {
           
           // Handle new API response format where content might be in reasoning_content
           const messageContent = response.data.choices[0].message.content;
-          const reasoningContent = response.data.choices[0].message.reasoning_content;
-          lotusText = stripThinkTags(messageContent || reasoningContent);
+          lotusText = messageContent;
           console.log('[✅ Lotus LLM web scraping successful]');
           break;
         } catch (fetchError) {
-          console.warn(`[⚠️ Lotus LLM web scraping attempt ${attempt}/${maxRetries} failed]`, fetchError.message);
+          console.warn(`[⚠️ Lotus LLM web scraping attempt ${attempt} failed]`, fetchError.message);
           
-          if (attempt === maxRetries) {
-            console.error('[❌ All Lotus LLM web scraping attempts failed]');
-            throw new Error(`Lotus LLM API failed after ${maxRetries} attempts: ${fetchError.message}`);
-          }
-          
-          // Add delay between retries
-          const waitTime = 2000 * attempt; // 2s, 4s, 6s
+          // Add delay between retries (exponential backoff with cap)
+          const waitTime = Math.min(2000 * attempt, 60000); // Cap at 60 seconds
           console.log(`[⏳ Web scraping waiting ${waitTime}ms before retry...]`);
           await new Promise(resolve => setTimeout(resolve, waitTime));
         }
+        
+        attempt++;
       }
 
       let contractId = contractNumber || 'unknown_scrape_id';
@@ -1695,7 +2390,8 @@ app.post('/api/open-popup-tab', async (req, res) => {
       browser = await puppeteer.launch({
         headless: false,
         defaultViewport: null,
-        args: ['--start-fullscreen']
+        args: ['--start-fullscreen'],
+        protocolTimeout: 300000 // 5 minutes timeout
       });
       page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
@@ -1718,7 +2414,7 @@ app.post('/api/open-popup-tab', async (req, res) => {
       console.log('[Login] Waiting for username field');
       await page.waitForSelector('input#username', { timeout: 20000 });
       console.log('[Login] Typing username');
-      await page.type('input#username', 'john.pattanakarn@lotuss.com', { delay: 50 });
+      await page.type('input#username', 'wisarut.gunjarueg@lotuss.com', { delay: 50 });
       const cont1 = '#root > div > div > div.sc-dymIpo.izSiFn > div.withConditionalBorder.sc-bnXvFD.izlagV > div.sc-jzgbtB.bIuYUf > form > div > div:nth-child(3) > div > button';
       console.log('[Login] Waiting for Continue #1');
       await page.waitForSelector(cont1, { timeout: 20000 });
@@ -1730,7 +2426,7 @@ app.post('/api/open-popup-tab', async (req, res) => {
       console.log('[Login] Waiting for password field');
       await page.waitForSelector('input#password', { timeout: 20000 });
       console.log('[Login] Typing password');
-      await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
+      await page.type('input#password', 'GunHarvey@2475', { delay: 50 });
       const cont2 = '#root > div > div > div.sc-dymIpo.izSiFn > div.withConditionalBorder.sc-bnXvFD.izlagV > div.sc-jzgbtB.bIuYUf > form > div > div:nth-child(4) > div > button';
       console.log('[Login] Waiting for Continue #2');
       await page.waitForSelector(cont2, { timeout: 20000 });
@@ -1770,17 +2466,13 @@ app.post('/api/open-popup-tab', async (req, res) => {
     await new Promise(r => setTimeout(r, 2000));
 
     const menuToClick = contractNumber.includes('LR') ? 'Lease Renewal' : 'Lease Offer';
-    const clicked = await page.evaluate((menuText) => {
-      const target = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === menuText);
-      if (target) { target.click(); return true; }
-      return false;
-    }, menuToClick);
-
-    if (!clicked) throw new Error(`❌ Could not click ${menuToClick}`);
+    
+    // Use robust retry mechanism for clicking submenu
+    await robustClickSubmenu(page, menuToClick, contractNumber);
     console.log(`[📎 Clicked submenu: ${menuToClick}]`);
     await new Promise(r => setTimeout(r, menuToClick === 'Lease Renewal' ? 8000 : 5000));
 
-    const iframeHandle = await page.waitForSelector('iframe[name="frameBottom"]', { timeout: 70000 });
+    const iframeHandle = await robustWaitForElement(page, 'iframe[name="frameBottom"]', 70000);
     const frame = await iframeHandle.contentFrame();
     await frame.waitForSelector('#panel_SimpleSearch_c1', { visible: true });
     await frame.evaluate((cn) => {
@@ -1838,7 +2530,10 @@ app.post('/api/scrape-login', async (req, res) => {
       ({ browser, page } = browserSessions.get(systemType));
     } else {
       // 2) Launch fresh browser + page
-      browser = await puppeteer.launch({ headless: false });
+      browser = await puppeteer.launch({ 
+        headless: false,
+        protocolTimeout: 300000 // 5 minutes timeout
+      });
       page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
       page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -1971,21 +2666,29 @@ app.post('/api/fetch-latest-json', async (req, res) => {
 });
 
 // ===== FALLBACK COMPARISON FIELDS FUNCTION =====
-function getFallbackComparisonFields(category) {
+function getFallbackComparisonFields(category, contractType = 'permanent_fixed') {
+  // Base fields for all contract types
+  const baseBasicFields = [
+    { field: "Building Name", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Brand Name", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Customer Name", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Customer Address", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Unit ID", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Space (NLA)", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Tenant Type", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Proposed lease commencement date", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Proposed lease expiry date", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+    { field: "Billing Frequency", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" }
+  ];
+  
+  // Add contract-specific fields
+  let basicFields = [...baseBasicFields];
+  if (contractType === 'permanent_fixed') {
+    basicFields.unshift({ field: "อยู่กองทรัสต์หรือไม่", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" });
+  }
+  
   const fallbackData = {
-    basic: [
-      { field: "อยู่กองทรัสต์หรือไม่", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Building Name", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Brand Name", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Customer Name", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Customer Address", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Unit ID", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Space (NLA)", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Tenant Type", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Proposed lease commencement date", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Proposed lease expiry date", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
-      { field: "Billing Frequency", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" }
-    ],
+    basic: basicFields,
     lease_terms: [
       { field: "Lease Type", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
       { field: "Monthly charge", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
@@ -2018,7 +2721,7 @@ function getFallbackComparisonFields(category) {
       { field: "Other service charge (Common area) end date", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" }
     ],
     tax_deposits: [
-      { field: "Lease property tax", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
+      { field: "Lease property tax rate", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" },
       { field: "Deposits Amount", pdf: "Processing timeout", web: "Processing timeout", match: false, reason: "Category timed out - unable to compare" }
     ],
     utilities: [
@@ -2044,7 +2747,7 @@ app.post('/api/lotus-compare', async (req, res) => {
     
     // Use PromptManager to get comparison prompts
     const promptManager = new PromptManager();
-    const comparisonCategories = ['basic', 'lease_terms', 'service_charges', 'utilities', 'tax_deposits'];
+    const comparisonCategories = ['basic', 'lease_terms_year1', 'lease_terms_year2', 'lease_terms_deposits', 'service_charges', 'utilities', 'tax_deposits'];
     
     // Prepare sources string once
     const sourcesString = Object.entries(formattedSources)
@@ -2077,10 +2780,7 @@ app.post('/api/lotus-compare', async (req, res) => {
           }
         }
         
-        // Add delay between requests to avoid overload
-        if (allResults.length > 0) {
-          await new Promise(resolve => setTimeout(resolve, 3000)); // 3 second delay to reduce API load
-        }
+        // No artificial delay - proceed as soon as previous request completes
         
         const response = await axios.post(LOTUS_LLM_URL, {
           model: 'default',
@@ -2112,9 +2812,8 @@ app.post('/api/lotus-compare', async (req, res) => {
         console.log(`[🔍 ${category} raw response length:`, categoryResult.length);
         console.log(`[🔍 ${category} response preview:`, categoryResult.substring(0, 500) + '...');
         
-        // Strip think tags first, then clean the response
-        const withoutThinkTags = stripThinkTags(categoryResult);
-        let cleanedResult = withoutThinkTags.trim();
+        // Clean the response directly (thinking mode disabled)
+        let cleanedResult = categoryResult.trim();
         console.log(`[🧹 ${category} after cleaning length:`, cleanedResult.length);
         
         // Remove markdown code blocks if present
@@ -2159,7 +2858,10 @@ app.post('/api/lotus-compare', async (req, res) => {
         
         // Parse and merge results
         try {
-          const parsed = JSON.parse(cleanedResult);
+          const parsed = parseJsonRobustly(cleanedResult, category);
+          if (!parsed) {
+            throw new Error('parseJsonRobustly returned null - all parsing strategies failed');
+          }
           if (Array.isArray(parsed)) {
             console.log(`[✅ ${category} parsed successfully - ${parsed.length} fields]`);
             console.log(`[📊 ${category} fields:`, parsed.map(p => p.field).join(', '));
@@ -2290,7 +2992,7 @@ app.post('/api/lotus-compare', async (req, res) => {
         
         // Add fallback comparison data for failed categories
         console.log(`[🔧 Creating fallback comparison data for ${category}]`);
-        const fallbackFields = getFallbackComparisonFields(category);
+        const fallbackFields = getFallbackComparisonFields(category, contractType);
         // Tag fallback fields with their source category
         const taggedFallbackFields = fallbackFields.map(field => ({ ...field, sourceCategory: category }));
         allResults.push(...taggedFallbackFields);
@@ -2422,12 +3124,11 @@ app.post('/api/validate-modular', async (req, res) => {
 
     // Use PromptManager to get validation prompts
     const promptManager = new PromptManager();
-    const validationCategories = ['required', 'business', 'deposits'];
     
-    // Add signature and citizen_id validation only for PDF (not available in web data)
-    if (sourceType === 'pdf') {
-      validationCategories.push('signatures', 'citizen_id');
-    }
+    // Use micro-chunked validation categories to prevent 504 timeouts
+    const validationCategories = sourceType === 'web' 
+      ? ['basic', 'financial_part1', 'financial_part2', 'contract_terms', 'business_part1', 'business_part2', 'business_part3', 'business_part4a', 'business_part4b', 'business_part5', 'business_part6', 'deposits']
+      : ['required', 'business_part1', 'business_part2', 'business_part3', 'business_part4a', 'business_part4b', 'business_part5', 'deposits_part1', 'deposits_part2', 'signatures', 'citizen_id_part1', 'citizen_id_part2a', 'citizen_id_part2b'];
     
     // Use Lotus LLM API for validation
     const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
@@ -2531,9 +3232,8 @@ app.post('/api/validate-modular', async (req, res) => {
         const categoryResult = messageContent || reasoningContent;
         console.log(`[✅ Validation category ${category} processed successfully]`);
         
-        // Strip think tags first, then clean the response
-        const withoutThinkTags = stripThinkTags(categoryResult);
-        let cleanedResult = withoutThinkTags.trim();
+        // Clean the response directly (thinking mode disabled)
+        let cleanedResult = categoryResult.trim();
         
         // Remove markdown code blocks if present
         if (cleanedResult.includes('```json')) {
@@ -2577,11 +3277,27 @@ app.post('/api/validate-modular', async (req, res) => {
         
         // Parse and merge results
         try {
-          const parsed = JSON.parse(cleanedResult);
+          const parsed = parseJsonRobustly(cleanedResult, category);
+          if (!parsed) {
+            throw new Error('parseJsonRobustly returned null - all parsing strategies failed');
+          }
           if (Array.isArray(parsed)) {
             console.log(`[✅ Validation ${category} parsed successfully - ${parsed.length} checks]`);
             console.log(`[📊 Validation ${category} fields:`, parsed.map(p => p.field || p.issue || 'unknown').join(', '));
-            allValidationResults.push(...parsed);
+            
+            // Handle chunked validation merging
+            if (category.includes('_part1') || category.includes('_part2')) {
+              // Filter out null results from part1 that indicate "proceed to part2"
+              const validResults = parsed.filter(item => item.valid !== null);
+              if (validResults.length > 0) {
+                console.log(`[🔀 ${category}] Adding ${validResults.length} valid results, filtered ${parsed.length - validResults.length} null results`);
+                allValidationResults.push(...validResults);
+              } else {
+                console.log(`[⏭️ ${category}] No valid results or empty array - skipping to avoid duplication`);
+              }
+            } else {
+              allValidationResults.push(...parsed);
+            }
           } else {
             console.warn(`[⚠️ Validation category ${category} did not return an array]`);
           }
@@ -2655,10 +3371,19 @@ app.post('/api/validate-modular', async (req, res) => {
             
             const categorySpecificInstructions = {
               'required': 'Focus on checking if contract number, brand name, tenant type, unit ID, and building ID are present.',
-              'business': 'Check billing frequency, payment terms, rental rates, and utility inclusion rules.',
+              'financial_part1': 'Check space and monthly rental rate fields.',
+              'financial_part2': 'Check rental and service deposit fields.',
+              'business_part1': 'Check billing frequency validation rules.',
+              'business_part2': 'Check net rent validation rules.',
+              'business_part3': 'Check utility inclusion and tenant selection validation rules.',
+              'business_part4a': 'Check monthly rental rate validation rules.',
+              'business_part4b': 'Check monthly service rate validation rules.',
+              'business_part5': 'Check rental and service deposit validation rules.',
               'deposits': 'Validate deposit amounts against business rules and customer type requirements.',
               'signatures': 'Check for presence of signatures and signee names for both CP Axtra and Customer.',
-              'citizen_id': 'Validate citizen ID format and completeness based on customer type.'
+              'citizen_id_part1': 'Validate citizen ID fields for individual customers.',
+              'citizen_id_part2a': 'Validate citizen ID and company registration fields for corporate customers.',
+              'citizen_id_part2b': 'Validate company certificate fields and stamps for corporate customers.'
             };
             
             const specificInstruction = categorySpecificInstructions[category] || `Validate fields in ${category} category.`;
@@ -2690,11 +3415,18 @@ Return JSON array format: [{"field":"name","value":"extracted_value","valid":tru
                 'Authorization': `Bearer ${LOTUS_API_KEY}`,
                 'Content-Type': 'application/json'
               },
-              timeout: 30000 // Reduced to 30 seconds for faster retry
+              timeout: 120000 // Increased to 2 minutes for larger documents
             });
             
-            const retryResult = stripThinkTags(retryResponse.data.choices[0].message.content);
+            let retryResult = retryResponse.data.choices[0].message.content;
             console.log(`[🔄 ${category} retry response length:`, retryResult.length);
+            
+            // Clean the response to handle backticks and other formatting issues
+            retryResult = retryResult.trim();
+            if (retryResult.startsWith('```json')) retryResult = retryResult.slice(7);
+            if (retryResult.startsWith('```')) retryResult = retryResult.slice(3);
+            if (retryResult.endsWith('```')) retryResult = retryResult.slice(0, -3);
+            retryResult = retryResult.trim();
             
             const retryParsed = JSON.parse(retryResult);
             if (Array.isArray(retryParsed)) {
@@ -2710,12 +3442,19 @@ Return JSON array format: [{"field":"name","value":"extracted_value","valid":tru
     
     // Add missing web validation fields if categories failed
     if (sourceType === 'web') {
-      const expectedWebFields = [
+      // Contract-specific expected fields
+      let expectedWebFields = [
         "Contract Number", "Customer Name", "Brand Name", "Building Name", "Unit ID", "Space (NLA)", 
-        "Monthly Rental Rate", "Lease Type", "Building ID", "อยู่กองทรัสต์หรือไม่", "Customer Type", 
-        "Space Design Type", "Unit Status", "Proposed lease commencement date", "Proposed lease expiry date", 
-        "Monthly Service Rate", "Rental Deposit", "Service Deposit"
+        "Monthly Rental Rate", "Lease Type", "Building ID", "Customer Type", 
+        "Space Design Type", "Proposed lease commencement date", "Proposed lease expiry date", 
+        "Monthly Service Rate"
       ];
+      
+      // Add contract-specific fields
+      if (contractType === 'permanent_fixed') {
+        expectedWebFields.push("อยู่กองทรัสต์หรือไม่", "Unit Status", "Rental Deposit", "Service Deposit");
+      }
+      // Service Express excludes: "อยู่กองทรัสต์หรือไม่", "Unit Status", "Rental Deposit", "Service Deposit"
       
       const currentFields = allValidationResults.map(r => r.field || r.issue || '');
       const missingFields = expectedWebFields.filter(field => !currentFields.includes(field));
@@ -2732,10 +3471,22 @@ Return JSON array format: [{"field":"name","value":"extracted_value","valid":tru
       }
     }
     
-    // Return combined validation results
-    console.log(`[✅ Lotus LLM validation complete - ${allValidationResults.length} validation checks]`);
-    console.log(`[📊 All validation fields:`, allValidationResults.map(r => r.field || r.issue || 'unknown').join(', '));
-    res.json({ validation: allValidationResults });
+    // Deduplicate validation results by field name (keep the first occurrence)
+    const seenFields = new Set();
+    const deduplicatedResults = allValidationResults.filter(result => {
+      const fieldName = result.field || result.issue || 'unknown';
+      if (seenFields.has(fieldName)) {
+        console.log(`[🔄 Deduplication] Removing duplicate field: ${fieldName}`);
+        return false;
+      }
+      seenFields.add(fieldName);
+      return true;
+    });
+
+    // Return deduplicated validation results
+    console.log(`[✅ Lotus LLM validation complete - ${deduplicatedResults.length} unique validation checks (${allValidationResults.length - deduplicatedResults.length} duplicates removed)]`);
+    console.log(`[📊 Final validation fields:`, deduplicatedResults.map(r => r.field || r.issue || 'unknown').join(', '));
+    res.json({ validation: deduplicatedResults });
     
   } catch (err) {
     console.error('[❌ Modular Validation Error]', err);
@@ -2758,8 +3509,8 @@ app.post('/api/force-process-contract', async (req, res) => {
     // 1) Auto‐login to Simplicity so scrape‐URL calls will succeed
     const loginRes = await axios.post(`${API_URL}/api/scrape-login`, {
       systemType: 'simplicity',
-      username:   'john.pattanakarn@lotuss.com',
-      password:   'Gofresh@0725-19'
+      username:   'wisarut.gunjarueg@lotuss.com',
+      password:   'GunHarvey@2475'
     });
     if (!loginRes.data.success) {
       throw new Error('Auto-login to Simplicity failed');
@@ -2843,7 +3594,8 @@ app.post('/api/web-validate', async (req, res) => {
       browser = await puppeteer.launch({
         headless: false,
         defaultViewport: null,
-        args: ['--start-fullscreen']
+        args: ['--start-fullscreen'],
+        protocolTimeout: 300000 // 5 minutes timeout
       });
       page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
@@ -2864,7 +3616,7 @@ app.post('/api/web-validate', async (req, res) => {
 
       console.log('[LOGIN] entering username');
       await page.waitForSelector('input#username', { visible: true, timeout: 20000 });
-      await page.type('input#username', 'john.pattanakarn@lotuss.com', { delay: 50 });
+      await page.type('input#username', 'wisarut.gunjarueg@lotuss.com', { delay: 50 });
 
       const continueSel1 =
         '#root > div > div > div.sc-dymIpo.izSiFn > div.withConditionalBorder.sc-bnXvFD.izlagV ' +
@@ -2875,7 +3627,7 @@ app.post('/api/web-validate', async (req, res) => {
 
       console.log('[LOGIN] entering password');
       await page.waitForSelector('input#password', { visible: true, timeout: 20000 });
-      await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
+      await page.type('input#password', 'GunHarvey@2475', { delay: 50 });
 
       const continueSel2 =
         '#root > div > div > div.sc-dymIpo.izSiFn > div.withConditionalBorder.sc-bnXvFD.izlagV ' +
@@ -2918,7 +3670,7 @@ app.post('/api/web-validate', async (req, res) => {
       ],
       temperature: 0.1,
       max_tokens: 5000,
-      chat_template_kwargs: { enable_thinking: true }
+      chat_template_kwargs: { enable_thinking: true } // Enable thinking for better reasoning
     }, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -2986,22 +3738,14 @@ app.post('/api/web-validate', async (req, res) => {
         });
         await new Promise(r => setTimeout(r, 10000));
 
-        // 3.4 click “Meter” submenu
+        // 3.4 click "Meter" submenu with robust retry
         console.log('[Utility] clicking Meter submenu');
-        const clickedMeter = await page.evaluate(() => {
-          const menu = document.querySelector('#menu_MenuLiteralDiv > ul > li:nth-child(25) ul');
-          if (!menu) return false;
-          const a = Array.from(menu.querySelectorAll('a'))
-            .find(x => x.textContent.trim() === 'Meter');
-          if (a) { a.click(); return true; }
-          return false;
-        });
-        if (!clickedMeter) throw new Error('Could not click Meter submenu');
+        await robustClickMeterSubmenu(page);
         console.log('[Utility] Meter submenu clicked');
 
         // 3.5 wait & switch to bottom iframe
         await new Promise(r => setTimeout(r, 10000));
-        const frameHandle = await page.waitForSelector('iframe[name="frameBottom"]', { timeout: 20000 });
+        const frameHandle = await robustWaitForElement(page, 'iframe[name="frameBottom"]', 20000);
         const frame = await frameHandle.contentFrame();
        
         await new Promise(r => setTimeout(r, 10000));
@@ -3045,8 +3789,17 @@ console.log('[Utility] scraped raw after combined search:', utilityRaw);
         const meterPromptPath = path.join(__dirname, 'prompts', 'meter_check.txt');
         if (fs.existsSync(meterPromptPath)) {
           const meterTemplate = fs.readFileSync(meterPromptPath, 'utf8');
-          const meterPrompt = `${meterTemplate}\n\nMeter page content:\n${utilityRaw}`;
-          console.log('[Meter Validation] sending to Lotus LLM');
+          
+          // Add contract type and utility charges info for LO contracts
+          const isLOContract = contractNumber && contractNumber.includes('LO');
+          const contractInfo = isLOContract ? `\n\nCONTRACT_TYPE: LO
+WEB UTILITY CHARGES:
+- Utilities charge (Electricity): ${extractedData['Utilities charge (Electricity)'] || 0}
+- Utilities charge (water): ${extractedData['Utilities charge (water)'] || 0}  
+- Utilities charge (cooking gas): ${extractedData['Utilities charge (cooking gas)'] || 0}` : '\n\nCONTRACT_TYPE: NON-LO';
+          
+          const meterPrompt = `${meterTemplate}${contractInfo}\n\nMeter page content:\n${utilityRaw}`;
+          console.log('[Meter Validation] sending to Lotus LLM with contract info:', contractInfo.replace('\n', ' '));
           
           // Use Lotus LLM API for meter validation
           const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
@@ -3380,7 +4133,7 @@ app.post('/api/validate-document', async (req, res) => {
       ],
       temperature: 0.1,
       max_tokens: 5000,
-      chat_template_kwargs: { enable_thinking: true }
+      chat_template_kwargs: { enable_thinking: true } // Enable thinking for better reasoning
     }, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -3444,7 +4197,10 @@ app.post('/api/refresh-contract-status', async (req, res) => {
     } else {
       console.log('[REFRESH] No session — performing login');
       // mirror your check-contract-status login logic here
-      browser = await puppeteer.launch({ headless: false });
+      browser = await puppeteer.launch({ 
+        headless: false,
+        protocolTimeout: 300000 // 5 minutes timeout
+      });
       page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
       page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -3460,7 +4216,7 @@ app.post('/api/refresh-contract-status', async (req, res) => {
 
       console.log('[REFRESH] enter username');
       await page.waitForSelector('input#username', { visible: true, timeout: 20000 });
-      await page.type('input#username', 'john.pattanakarn@lotuss.com', { delay: 50 });
+      await page.type('input#username', 'wisarut.gunjarueg@lotuss.com', { delay: 50 });
       const cont1 = '#root > div > div > div.sc-dymIpo.izSiFn > div.withConditionalBorder.sc-bnXvFD.izlagV > div.sc-jzgbtB.bIuYUf > form > div > div:nth-child(3) > div > button';
       console.log('[REFRESH] click username Continue');
       await page.waitForSelector(cont1, { visible: true, timeout: 20000 });
@@ -3468,7 +4224,7 @@ app.post('/api/refresh-contract-status', async (req, res) => {
 
       console.log('[REFRESH] enter password');
       await page.waitForSelector('input#password', { visible: true, timeout: 20000 });
-      await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
+      await page.type('input#password', 'GunHarvey@2475', { delay: 50 });
       const cont2 = '#root > div > div > div.sc-dymIpo.izSiFn > div.withConditionalBorder.sc-bnXvFD.izlagV > div.sc-jzgbtB.bIuYUf > form > div > div:nth-child(4) > div > button';
       console.log('[REFRESH] click password Continue');
       await Promise.all([
@@ -3511,17 +4267,14 @@ app.post('/api/refresh-contract-status', async (req, res) => {
     const isOffer = contractNumber.includes('LO');
     const submenuText = isOffer ? 'Lease Offer' : 'Lease Renewal';
     console.log(`[REFRESH] clicking submenu "${submenuText}"`);
-    const ok = await page.evaluate(text => {
-      const link = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === text);
-      if (link) { link.click(); return true; }
-      return false;
-    }, submenuText);
-    if (!ok) throw new Error(`Could not click submenu: ${submenuText}`);
+    
+    // Use robust retry mechanism for clicking submenu
+    await robustClickSubmenu(page, submenuText, contractNumber);
     await new Promise(r => setTimeout(r, 5000));
 
     // ─── 4) RE-ACQUIRE IFRAME & EXTRACT STATUS ─────────────────
     console.log('[REFRESH] waiting for search iframe');
-    const iframeHandle = await page.waitForSelector('iframe[name="frameBottom"]', { visible: true, timeout: 20000 });
+    const iframeHandle = await robustWaitForElement(page, 'iframe[name="frameBottom"]', 20000);
     const frame = await iframeHandle.contentFrame();
     if (!frame) throw new Error('Could not get contentFrame()');
 
@@ -3781,7 +4534,7 @@ app.post('/api/web-validate', async (req, res) => {
       ],
       temperature: 0.1,
       max_tokens: 5000,
-      chat_template_kwargs: { enable_thinking: true }
+      chat_template_kwargs: { enable_thinking: false }
     }, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,
@@ -4132,7 +4885,10 @@ app.post('/api/check-contract-status', async (req, res) => {
     if (!browserSessions.has(systemType)) {
       // Fresh login
       console.log('[STEP] launching browser/session');
-      browser = await puppeteer.launch({ headless: false });
+      browser = await puppeteer.launch({ 
+        headless: false,
+        protocolTimeout: 300000 // 5 minutes timeout
+      });
       page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
       page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -4150,7 +4906,7 @@ app.post('/api/check-contract-status', async (req, res) => {
 
       console.log('[STEP] typing username');
       await page.waitForSelector('input#username', { visible: true, timeout: 20000 });
-      await page.type('input#username', 'john.pattanakarn@lotuss.com', { delay: 50 });
+      await page.type('input#username', 'wisarut.gunjarueg@lotuss.com', { delay: 50 });
       await page.waitForSelector(continueSel1, { visible: true, timeout: 20000 });
       console.log('[STEP] clicking username Continue');
       await page.click(continueSel1);
@@ -4160,7 +4916,7 @@ app.post('/api/check-contract-status', async (req, res) => {
 
       console.log('[STEP] typing password');
       await page.waitForSelector('input#password', { visible: true, timeout: 20000 });
-      await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
+      await page.type('input#password', 'GunHarvey@2475', { delay: 50 });
       await page.waitForSelector(continueSel2, { visible: true, timeout: 20000 });
       console.log('[STEP] clicking password Continue');
       await page.click(continueSel2);
@@ -4201,7 +4957,10 @@ app.post('/api/check-contract-status', async (req, res) => {
 
         // Fallback to fresh login logic
         console.log('[STEP] launching browser/session');
-        browser = await puppeteer.launch({ headless: false });
+        browser = await puppeteer.launch({ 
+          headless: false,
+          protocolTimeout: 300000 // 5 minutes timeout
+        });
         page = await browser.newPage();
         page.setDefaultTimeout(0); // Disable all timeouts
         page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -4219,7 +4978,7 @@ app.post('/api/check-contract-status', async (req, res) => {
 
         console.log('[STEP] typing username');
         await page.waitForSelector('input#username', { visible: true, timeout: 20000 });
-        await page.type('input#username', 'john.pattanakarn@lotuss.com', { delay: 50 });
+        await page.type('input#username', 'wisarut.gunjarueg@lotuss.com', { delay: 50 });
         await page.waitForSelector(continueSel1, { visible: true, timeout: 20000 });
         console.log('[STEP] clicking username Continue');
         await page.click(continueSel1);
@@ -4229,7 +4988,7 @@ app.post('/api/check-contract-status', async (req, res) => {
 
         console.log('[STEP] typing password');
         await page.waitForSelector('input#password', { visible: true, timeout: 20000 });
-        await page.type('input#password', 'Gofresh@0725-19', { delay: 50 });
+        await page.type('input#password', 'GunHarvey@2475', { delay: 50 });
         await page.waitForSelector(continueSel2, { visible: true, timeout: 20000 });
         console.log('[STEP] clicking password Continue');
         await page.click(continueSel2);
@@ -4268,21 +5027,13 @@ app.post('/api/check-contract-status', async (req, res) => {
     const isLeaseOffer = contractNumber.includes('LO');
     const submenuText = isLeaseOffer ? 'Lease Offer' : 'Lease Renewal';
     console.log(`[STEP] clicking submenu "${submenuText}"`);
-    const clicked = await page.evaluate(text => {
-      const link = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === text);
-      if (link) { link.click(); return true; }
-      return false;
-    }, submenuText);
-    if (!clicked) {
-      throw new Error(`Could not click submenu: ${submenuText}`);
-    }
+    
+    // Use robust retry mechanism for clicking submenu
+    await robustClickSubmenu(page, submenuText, contractNumber);
     await new Promise(r => setTimeout(r, 5000));
 
     console.log('[STEP] waiting for search iframe');
-    const iframeHandle = await page.waitForSelector(
-      'iframe[name="frameBottom"]',
-      { visible: true, timeout: 20000 }
-    );
+    const iframeHandle = await robustWaitForElement(page, 'iframe[name="frameBottom"]', 20000);
     const frame = await iframeHandle.contentFrame();
     if (!frame) throw new Error('Could not get contentFrame()');
 
@@ -4493,11 +5244,11 @@ app.post('/api/contract-classify', async (req, res) => {
     const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
 
     let text;
-    const maxRetries = 3;
+    let attempt = 1;
     
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    while (true) {
       try {
-        console.log(`[🔄 Attempting contract classification with Lotus LLM - attempt ${attempt}/${maxRetries}]`);
+        console.log(`[🔄 Attempting contract classification with Lotus LLM - attempt ${attempt}]`);
         
         const response = await axios.post(LOTUS_LLM_URL, {
           model: 'default',
@@ -4528,42 +5279,33 @@ app.post('/api/contract-classify', async (req, res) => {
         console.log('[✅ Contract classification Lotus LLM API call successful]');
         break;
       } catch (fetchError) {
-        console.warn(`[⚠️ Contract classification attempt ${attempt}/${maxRetries} failed]`, fetchError.message);
+        console.warn(`[⚠️ Contract classification attempt ${attempt} failed]`, fetchError.message);
         
-        if (attempt === maxRetries) {
-          console.error('[❌ All contract classification attempts failed]');
+        // Fallback: Use rule-based classification when Lotus LLM is unavailable (503/502)
+        if (fetchError.response && (fetchError.response.status === 503 || fetchError.response.status === 502)) {
+          console.log('[🔄 Lotus LLM unavailable (503/502), using fallback rule-based classification]');
           
-          // Fallback: Use rule-based classification when Lotus LLM is unavailable
-          if (fetchError.response && (fetchError.response.status === 503 || fetchError.response.status === 502)) {
-            console.log('[🔄 Lotus LLM unavailable (503/502), using fallback rule-based classification]');
-            
-            // Simple rule-based classification based on content patterns
-            const content = fullPrompt.toLowerCase();
-            let contractType = 'permanent_fixed'; // default
-            
-            // Check for service express indicators
-            if (content.includes('service express') || content.includes('service_express') || 
-                content.includes('monthly service') && content.includes('short term')) {
-              contractType = 'service_express';
-            }
-            
-            console.log('[✅ Fallback classification completed]', { contractType });
-            return res.json({ contractType });
+          // Simple rule-based classification based on content patterns
+          const content = fullPrompt.toLowerCase();
+          let contractType = 'permanent_fixed'; // default
+          
+          // Check for service express indicators
+          if (content.includes('service express') || content.includes('service_express') || 
+              content.includes('monthly service') && content.includes('short term')) {
+            contractType = 'service_express';
           }
           
-          throw new Error(`Contract classification Lotus LLM API failed after ${maxRetries} attempts: ${fetchError.message}`);
+          console.log('[✅ Fallback classification completed]', { contractType });
+          return res.json({ contractType });
         }
         
-        // Wait before retry (longer wait for 503/502 service unavailable errors)
-        let waitTime;
-        if (fetchError.response && (fetchError.response.status === 503 || fetchError.response.status === 502)) {
-          waitTime = 5000 * attempt; // 5s, 10s, 15s for service unavailable
-        } else {
-          waitTime = 1000 * Math.pow(2, attempt - 1); // 1s, 2s, 4s for other errors
-        }
+        // Wait before retry (exponential backoff with cap)
+        const waitTime = Math.min(1000 * Math.pow(2, Math.min(attempt - 1, 6)), 60000); // Cap at 60 seconds
         console.log(`[⏳ Contract classification waiting ${waitTime}ms before retry...]`);
         await new Promise(resolve => setTimeout(resolve, waitTime));
       }
+      
+      attempt++;
     }
 
     // Handle successful LLM response
@@ -4666,7 +5408,7 @@ app.post('/api/contract-classify', async (req, res) => {
             'Authorization': `Bearer ${LOTUS_API_KEY}`,
             'Content-Type': 'application/json'
           },
-          timeout: 30000 // 30 second timeout for retry
+          timeout: 120000 // 2 minute timeout for retry
         });
         
         const retryText = retryResponse.data.choices[0].message.content;
@@ -4695,7 +5437,7 @@ app.post('/api/contract-classify', async (req, res) => {
 // Meter check endpoint for autoProcessor
 app.post('/api/meter-check', async (req, res) => {
   console.log('[Meter Check] Incoming request to /api/meter-check');
-  const { contractNumber, contractType, unitId, buildingId } = req.body;
+  const { contractNumber, contractType, unitId, buildingId, utilityChargeElectricity, utilityChargeWater, utilityChargeCookingGas } = req.body;
 
   if (!contractNumber) {
     return res.status(400).json({ success: false, message: 'Contract number required' });
@@ -4845,8 +5587,17 @@ app.post('/api/meter-check', async (req, res) => {
     
     if (fs.existsSync(meterPromptPath)) {
       const meterTemplate = fs.readFileSync(meterPromptPath, 'utf8');
-      const meterPrompt = `${meterTemplate}\n\nMeter page content:\n${utilityRaw}`;
-      console.log('[Meter Check] sending to Lotus LLM');
+      
+      // Add contract type and utility charges info for LO contracts
+      const isLOContract = contractNumber && contractNumber.includes('LO');
+      const contractInfo = isLOContract ? `\n\nCONTRACT_TYPE: LO
+WEB UTILITY CHARGES:
+- Utilities charge (Electricity): ${utilityChargeElectricity || 0}
+- Utilities charge (water): ${utilityChargeWater || 0}  
+- Utilities charge (cooking gas): ${utilityChargeCookingGas || 0}` : '\n\nCONTRACT_TYPE: NON-LO';
+      
+      const meterPrompt = `${meterTemplate}${contractInfo}\n\nMeter page content:\n${utilityRaw}`;
+      console.log('[Meter Check] sending to Lotus LLM with contract info:', contractInfo.replace(/\n/g, ' '));
       
       const LOTUS_LLM_URL = 'https://api-cpxis.lotuss.com/llm/v1/chat/completions';
       const LOTUS_API_KEY = 'accounting.lotuss.F51DAF28FD6422DDF3CD864F833CC';
@@ -4942,7 +5693,10 @@ app.post('/api/scrape-url-test', async (req, res) => {
     if (browserSessions.has(systemType)) {
       ({ browser, page } = browserSessions.get(systemType));
     } else {
-      browser = await puppeteer.launch({ headless: false });
+      browser = await puppeteer.launch({ 
+        headless: false,
+        protocolTimeout: 300000 // 5 minutes timeout
+      });
       page = await browser.newPage();
       page.setDefaultTimeout(0); // Disable all timeouts
       page.setDefaultNavigationTimeout(0); // Disable navigation timeouts
@@ -4986,17 +5740,12 @@ app.post('/api/scrape-url-test', async (req, res) => {
 
     const isOffer = contractNumber.includes('LO');
     const submenuText = isOffer ? 'Lease Offer' : 'Lease Renewal';
-    const submenuClicked = await page.evaluate(text => {
-      const links = [...document.querySelectorAll('a')];
-      const target = links.find(el => el.textContent.trim() === text);
-      if (target) { target.click(); return true; }
-      return false;
-    }, submenuText);
-    if (!submenuClicked) throw new Error(`❌ Could not click ${submenuText}`);
+    
+    // Use robust retry mechanism for clicking submenu
+    await robustClickSubmenu(page, submenuText, contractNumber);
     await new Promise(r => setTimeout(r, 10000));
 
-    await page.waitForSelector('iframe[name="frameBottom"]', { timeout: 70000 });
-    const iframeHandle = await page.$('iframe[name="frameBottom"]');
+    const iframeHandle = await robustWaitForElement(page, 'iframe[name="frameBottom"]', 70000);
     const frame = await iframeHandle.contentFrame();
     if (!frame) throw new Error('❌ Could not access iframe content');
 
@@ -5055,7 +5804,7 @@ app.post('/api/scrape-url-test', async (req, res) => {
       ],
       temperature: 0.1,
       max_tokens: 5000,
-      chat_template_kwargs: { enable_thinking: true }
+      chat_template_kwargs: { enable_thinking: true } // Enable thinking for better reasoning
     }, {
       headers: {
         'Authorization': `Bearer ${LOTUS_API_KEY}`,

@@ -237,7 +237,7 @@ class SequentialProcessor {
       try {
         console.log(`[Sequential] Processing step: ${step}`);
         
-        const prompt = this.promptManager.createSequentialPrompt('fields', step, contractType, contractNumber);
+        const prompt = this.promptManager.createSequentialPrompt('fields', step, contractType, contractNumber, sourceType);
         const finalPrompt = `${prompt}\n\nContent:\n${content}`;
         
         // Use fast-fail mode after first overload detection to avoid long waits
@@ -422,7 +422,7 @@ class SequentialProcessor {
   async processLegacy(content, contractType, sourceType = 'pdf') {
     console.log(`[Sequential] Using legacy processing for ${contractType}`);
     
-    const prompt = this.promptManager.createLegacyExtractionPrompt(contractType);
+    const prompt = this.promptManager.createLegacyExtractionPrompt(contractType, sourceType);
     const finalPrompt = `${prompt}\n\nContent:\n${content}`;
     
     const responseText = await this.callGeminiWithRetry(finalPrompt);

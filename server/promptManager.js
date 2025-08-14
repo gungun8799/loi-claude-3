@@ -51,7 +51,7 @@ class PromptManager {
   }
 
   // Create a sequential extraction prompt (for step-by-step processing)
-  createSequentialPrompt(category, step, contractType = null, contractNumber = null) {
+  createSequentialPrompt(category, step, contractType = null, contractNumber = null, dataSource = 'pdf') {
     if (!contractType) {
       throw new Error('Contract type is required for sequential prompts');
     }
@@ -71,11 +71,31 @@ class PromptManager {
     }
 
     const filename = stepPrompts[step];
-    const prompt = this.loadPrompt(contractType, 'fields', filename);
+    
+    // Use new structure for Service Express, fallback for Permanent Fixed
+    let prompt;
+    try {
+      const fieldsDir = dataSource === 'web' ? 'fields_web' : 'fields_pdf';
+      
+      // For Service Express, use the new structure; for Permanent Fixed, fall back to old structure if new doesn't exist
+      if (contractType === 'service_express') {
+        prompt = this.loadPrompt(contractType, fieldsDir, filename);
+      } else {
+        // For Permanent Fixed, try new structure first, fallback to old
+        try {
+          prompt = this.loadPrompt(contractType, fieldsDir, filename);
+        } catch (error) {
+          console.log(`[PromptManager] Falling back to old structure for ${contractType}/${step}`);
+          prompt = this.loadPrompt(contractType, 'fields', filename);
+        }
+      }
+    } catch (error) {
+      throw new Error(`Could not load prompt for ${contractType}/${step}: ${error.message}`);
+    }
     
     // Add contract context information
     const config = this.getContractConfig(contractType, contractNumber);
-    const contextHeader = `\n--- CONTRACT CONTEXT ---\nContract Type: ${config.contractType.replace('_', ' ').toUpperCase()}\nContract Number Type: ${config.numberType}\n---\n`;
+    const contextHeader = `\n--- CONTRACT CONTEXT ---\nContract Type: ${config.contractType.replace('_', ' ').toUpperCase()}\nContract Number Type: ${config.numberType}\nData Source: ${dataSource.toUpperCase()}\n---\n`;
     
     return contextHeader + prompt;
   }
@@ -86,14 +106,41 @@ class PromptManager {
       throw new Error('Contract type is required for validation prompts');
     }
 
-    const validationCategories = {
+    // Web validation uses micro-chunked categories to prevent 504 timeouts
+    const webValidationCategories = {
+      basic: 'basic_fields.txt',
+      financial_part1: 'financial_fields_part1.txt',
+      financial_part2: 'financial_fields_part2.txt', 
+      contract_terms: 'contract_terms.txt',
+      business_part1: 'business_rules_part1.txt',
+      business_part2: 'business_rules_part2.txt',
+      business_part3: 'business_rules_part3.txt',
+      business_part4a: 'business_rules_part4a.txt',
+      business_part4b: 'business_rules_part4b.txt',
+      business_part5: 'business_rules_part5.txt',
+      business_part6: 'business_rules_part6.txt',
+      deposits: 'deposit_rules.txt'
+    };
+    
+    // PDF validation uses micro-chunked categories to prevent 504 timeouts
+    const pdfValidationCategories = {
       required: 'required_fields.txt',
-      business: 'business_rules.txt', 
-      deposits: 'deposit_rules.txt',
+      business_part1: 'business_rules_part1.txt',
+      business_part2: 'business_rules_part2.txt',
+      business_part3: 'business_rules_part3.txt',
+      business_part4a: 'business_rules_part4a.txt',
+      business_part4b: 'business_rules_part4b.txt',
+      business_part5: 'business_rules_part5.txt',
+      deposits_part1: 'deposit_rules_part1.txt',
+      deposits_part2: 'deposit_rules_part2.txt',
       signatures: 'signature_validation.txt',
-      citizen_id: 'citizen_id_validation.txt',
+      citizen_id_part1: 'citizen_id_validation_part1.txt',
+      citizen_id_part2a: 'citizen_id_validation_part2a.txt',
+      citizen_id_part2b: 'citizen_id_validation_part2b.txt',
       data_completeness: 'data_completeness.txt'
     };
+    
+    const validationCategories = sourceType === 'web' ? webValidationCategories : pdfValidationCategories;
 
     if (!validationCategories[category]) {
       throw new Error(`Unknown validation category: ${category}`);
@@ -128,6 +175,9 @@ class PromptManager {
     const comparisonCategories = {
       basic: 'basic_fields.txt',
       lease_terms: 'lease_terms.txt',
+      lease_terms_year1: 'lease_terms_year1.txt',
+      lease_terms_year2: 'lease_terms_year2.txt', 
+      lease_terms_deposits: 'lease_terms_deposits.txt',
       service_charges: 'service_charges.txt',
       utilities: 'utilities.txt',
       tax_deposits: 'tax_deposits.txt'
@@ -172,7 +222,7 @@ class PromptManager {
   }
 
   // Legacy support - create full extraction prompt (backward compatibility)
-  createLegacyExtractionPrompt(contractType) {
+  createLegacyExtractionPrompt(contractType, dataSource = 'pdf') {
     if (!contractType) {
       throw new Error('Contract type is required for legacy prompts');
     }
@@ -182,7 +232,7 @@ class PromptManager {
     
     for (const step of steps) {
       try {
-        const prompt = this.createSequentialPrompt('fields', step, contractType, null);
+        const prompt = this.createSequentialPrompt('fields', step, contractType, null, dataSource);
         prompts.push(prompt);
       } catch (err) {
         console.warn(`[PromptManager] Could not load step ${step} for legacy prompt: ${err.message}`);

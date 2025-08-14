@@ -1,0 +1,104 @@
+Extract lease terms for PERMANENT FIXED contracts and return as a complete JSON object with ALL required fields listed below.
+
+**INTELLIGENT YEAR ALLOCATION LOGIC:**
+When extracting Year-by-Year details, MUST intelligently calculate year boundaries:
+
+FOR PDF SOURCES:
+- Extract actual year-by-year terms as specified in contract sections
+- Each year should have exactly 12 months (1 year) duration
+
+FOR WEB SOURCES (Simplicity system):
+- Use "Proposed lease commencement date" and "Proposed lease expiry date" to calculate total duration
+- Divide total lease duration into equal 1-year periods
+- Calculate year boundaries intelligently:
+  * Year 1: Start = Proposed commencement date, End = Start date + 11 months + 30 days
+  * Year 2: Start = Year 1 End date + 1 day, End = Start date + 11 months + 30 days  
+  * Year 3: Start = Year 2 End date + 1 day, End = Proposed expiry date (or calculated)
+
+**DYNAMIC YEAR INCLUSION:**
+- Only include years that actually exist in the contract duration
+- If lease is 2 years total, only show Year 1 and Year 2
+- If lease is 1 year total, only show Year 1
+- Do NOT include Year 3 unless contract actually spans 3+ years
+
+Required fields:
+"Lease Type" - Check section "4. ค่าเช่าและบริการ" to determine if payment condition is "Permanent Fixed" or not
+
+"Lease property tax rate" - **PDF PATTERNS:** Look for "ภาษีที่ดินและสิ่งปลูกสร้าง ในอัตราร้อยละ" followed by number. Extract the percentage value. **WEB PATTERNS:** Check for formats like "PTS - PT Standard", "PT - MALL", or numeric values
+
+"Monthly charge" - Output "Yes" or "No"
+
+**INTELLIGENT AMOUNT ALLOCATION RULES:**
+
+FOR PDF SOURCES: Extract year-specific amounts if they exist
+
+FOR WEB SOURCES - SMART ALLOCATION LOGIC:
+**SCENARIO 1: Single Amount Covering Multiple Years**
+- When you find one rent amount with date range spanning multiple years (e.g., "01-Jul-2025 to 30-Jun-2027")
+- Calculate total months in the range and determine monthly amount
+- Apply the SAME monthly amount to all applicable years
+- Example: If "Fixed Rent" shows 9,937.44 for "01-Jul-2025 to 30-Jun-2027" (2 years), use 9,937.44/month for both Year 1 and Year 2
+
+**SCENARIO 2: Per-Square-Meter Rates**
+- If you see "PSMPM:" followed by rate (e.g., "101.4024"), this is per-square-meter-per-month
+- Multiply by total space area to get monthly amount
+- Apply this calculated monthly amount to all applicable years
+
+**SCENARIO 3: Multiple Year-Specific Entries**
+- If you find separate entries for different year ranges, use respective amounts
+- Otherwise, use the same base amount for all years
+
+**AMOUNT EXTRACTION PRIORITY (Web):**
+1. Look for "Monthly Amount" in charge tables with date ranges
+2. If "PSMPM:" rate found, multiply by space area for actual monthly amount  
+3. Look for "Total Amount Including Tax" and divide by number of months if needed
+4. Ensure amounts are in Thai Baht (THB) - typical range: 5,000-50,000 THB/month
+5. **CRITICAL:** For multi-year single entries, use the SAME amount across all applicable years
+
+Year-by-Year Contract Details (ONLY extract years that exist in contract duration):
+"Year 1 : Contract Start date" - For web: use Proposed lease commencement date
+"Year 1 : Contract End date" - For web: calculate start date + 1 year - 1 day
+"Year 1 : Charge Type" - **PDF:** From section "4.ค่าเช่าและค่าบริการ" if "Fixed rate" or "Not Fixed rate". **WEB:** Look for "CHARGE TYPE", "Charge Type", "Fixed Rent", "Service Charge - Fixed" patterns. Default to "Fixed rate" if rent amounts are found
+"Year 1 : Monthly Amount of rent" - **PDF PATTERNS:** Look for "ค่าเช่า" followed by amount and "ต่อเดือน". **WEB PATTERNS:** Look for "Fixed Rent", "MONTHLY AMOUNT", "NET RENT (P.M.)", "Monthly Rent" in tables. Extract numeric value (e.g., "9,937.44")
+"Year 1 : Monthly Amount of service" - **PDF PATTERNS:** Look for "ค่าบริการ" followed by amount and "ต่อเดือน". **WEB PATTERNS:** Look for "Service Charge - Fixed", "SERVICE CHARGE", "Monthly Service" in tables. Extract numeric value (e.g., "14,906.16")
+
+"Year 2 : Contract Start date" - For web: Year 1 end date + 1 day (ONLY if contract duration > 1 year)
+"Year 2 : Contract End date" - For web: Year 2 start date + 1 year - 1 day
+"Year 2 : Charge Type" - **PDF:** From section "4.ค่าเช่าและค่าบริการ" if "Fixed rate" or "Not Fixed rate". **WEB:** Use same logic as Year 1 - default to "Fixed rate" if amounts exist  
+"Year 2 : Monthly Amount of rent" - **SMART ALLOCATION:** Use SAME amount as Year 1 unless contract explicitly shows different amounts for different years
+"Year 2 : Monthly Amount of service" - **SMART ALLOCATION:** Use SAME amount as Year 1 unless contract explicitly shows different amounts for different years
+
+"Year 3 : Contract Start date" - For web: Year 2 end date + 1 day (ONLY if contract duration > 2 years)
+"Year 3 : Contract End date" - For web: Year 3 start date + 1 year - 1 day OR Proposed lease expiry date
+"Year 3 : Charge Type" - From section "4.ค่าเช่าและค่าบริการ" if "Fixed rate" or "Not Fixed rate"
+"Year 3 : Monthly Amount of rent" - **SMART ALLOCATION:** Use SAME amount as Year 1 unless contract explicitly shows different amounts for different years
+"Year 3 : Monthly Amount of service" - **SMART ALLOCATION:** Use SAME amount as Year 1 unless contract explicitly shows different amounts for different years
+
+"Total Rent Deposits" - **PDF PATTERNS:** Look for "เงินประกันการเช่าจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Total rental deposit amount
+"Total Service Deposits" - **PDF PATTERNS:** Look for "เงินประกันการบริการจำนวน" followed by amount and "บาท". Extract the numeric value. **WEB:** Total service deposit amount
+
+**CRITICAL**: You MUST return a complete JSON object containing ALL the fields listed above. Do not return partial results or skip fields. If a field cannot be determined, use "NULL" as the value.
+
+**REQUIRED JSON FORMAT:**
+{
+  "Lease Type": "value",
+  "Lease property tax rate": "value", 
+  "Monthly charge": "Yes" or "No",
+  "Year 1 : Contract Start date": "value",
+  "Year 1 : Contract End date": "value",
+  "Year 1 : Charge Type": "value",
+  "Year 1 : Monthly Amount of rent": "value",
+  "Year 1 : Monthly Amount of service": "value",
+  "Year 2 : Contract Start date": "value or NULL if not applicable",
+  "Year 2 : Contract End date": "value or NULL if not applicable", 
+  "Year 2 : Charge Type": "value or NULL if not applicable",
+  "Year 2 : Monthly Amount of rent": "value or NULL if not applicable",
+  "Year 2 : Monthly Amount of service": "value or NULL if not applicable",
+  "Year 3 : Contract Start date": "value or NULL if not applicable",
+  "Year 3 : Contract End date": "value or NULL if not applicable",
+  "Year 3 : Charge Type": "value or NULL if not applicable", 
+  "Year 3 : Monthly Amount of rent": "value or NULL if not applicable",
+  "Year 3 : Monthly Amount of service": "value or NULL if not applicable",
+  "Total Rent Deposits": "value",
+  "Total Service Deposits": "value"
+}

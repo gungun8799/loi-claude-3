@@ -13,11 +13,9 @@ When comparing dates, MUST handle different calendar systems and formats:
 
 Compare these fields:
 
-"Lease Type" - For Service Express contracts, always compare as "Service Express"
+"Lease Type" - **SERVICE EXPRESS RULE**: Both PDF and Web should show "Service Express". Mark as match if both values are "Service Express"
 
 "Billing Frequency" - If contract number contains "LR": mark as Match if Web info is NULL, otherwise compare normally
-
-"Monthly charge" - Output "Yes" or "No" comparison
 
 Service Express typically has simple lease terms without year-by-year variations:
 

@@ -2,7 +2,11 @@ Compare service charges between PDF and Web sources. Return JSON array of compar
 
 Compare these fields:
 
-"Other service charge (in the renting space)" - Compare numeric amounts. SPECIAL RULE: Mark as match if PDF value is 0 and Web value is NULL
+"Other service charge before tax (in the renting space)" - **ZERO VALUE EQUIVALENCE:**
+- Treat these as EQUIVALENT MATCHES: "0", "0.00", "0.0", null, empty string "", "NULL", undefined
+- Logic: If either PDF or WEB is zero/empty, and the other is also zero/empty → MATCH
+- Examples: PDF="0.00" + WEB=null → MATCH, PDF="" + WEB="0" → MATCH
+- For non-zero values, require exact numeric match after normalization
 
 "Other service charge (in the renting space) Charge description" - Often "ค่าบริการพิเศษสำหรับไอเย็นและไฟฟ้า" matches "Common Area Cool Air Service Fee" - mark as match if same meaning. If charge amount is 0, field can be null
 
@@ -12,15 +16,22 @@ Compare these fields:
 
 "Other service charge (Common area)" - Compare numeric amounts
 
-"Other service charge (Common area) Charge description" - Often "ค่าบริการสำหรับไอเย็น" matches "Common Area Cool Air Service Fee" - match by context/meaning. If charge amount is 0, field can be null
+"Other service charge (Common area) Charge description" - **RELAXED MATCHING BY CONTEXT:**
+- Thai "สำหรับไอเย็น และไฟฟ้า" (air conditioning and electricity) = English "Common Area Cool Air Service Fee" (air conditioning service) → MATCH
+- Thai "ค่าบริการสำหรับไอเย็น" = English "Common Area Cool Air Service Fee" → MATCH
+- Thai descriptions mentioning "ไอเย็น" (air conditioning) = English "Cool Air Service Fee" → MATCH
+- Focus on core service type (air conditioning/cooling) rather than exact component details
+- If charge amount is 0, field can be null
 
 "Other service charge (Common area) start date" - If charge not null, should match contract start date
 
 "Other service charge (Common area) end date" - If charge not null, should match contract end date
 
 Special Rules:
-- Match charge descriptions by meaning/context, not exact text
-- Thai "ค่าบริการสำหรับไอเย็น" = English "Common Area Cool Air Service Fee"
+- **RELAXED CONTEXT MATCHING**: Match charge descriptions by core service meaning, not exact text
+- Thai "สำหรับไอเย็น และไฟฟ้า" = English "Common Area Cool Air Service Fee" → MATCH (both relate to air conditioning services)
+- Thai "ค่าบริการสำหรับไอเย็น" = English "Common Area Cool Air Service Fee" → MATCH
+- Focus on primary service type (cooling/air conditioning) rather than requiring exact component matching
 - If charge amount is 0, corresponding description fields are valid as null
 
 Return format:

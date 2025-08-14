@@ -1,0 +1,29 @@
+Extract signature information from PDF data and return in JSON format. If a signature line is present, return true; if no signature line at all, return false. For printed names, if missing, return null.
+
+Required fields:
+"CP Axtra signee 1 (has signature or not)" - **PDF PATTERNS:** Look for signature lines near "บริษัท ซีพี เอ็กซ์ตร้า จำกัด (มหาชน)" or CP Axtra company section. Return "Yes" if signature present, "No" if missing
+
+"CP Axtra signee 1 (name of the signed person)" - **PDF PATTERNS:** Look for the FIRST name in parentheses "()" that appears after "บริษัท ซีพี เอ็กซ์ตร้า" and "โดย". This is typically "(ณฐวรรณ อินสว่าง)". Extract without parentheses
+
+"CP Axtra witness (has signature or not)" - **PDF PATTERNS:** Look for "โดย" followed by "พยาน" after CP Axtra signee section. The structure shows multiple "โดย" lines which indicate signature lines. Return "Yes" if "โดย" and "พยาน" appear together
+
+"CP Axtra witness (name of the signed person)" - **PDF PATTERNS:** After CP Axtra signee, look for witness name in parentheses under "พยาน" in CP Axtra section. This is typically the same person "(ณฐวรรณ อินสว่าง)". Extract without parentheses
+
+"Customer signee 1 (has signature or not)" – PDF PATTERNS:
+1. Look for signature lines under the customer company name (e.g., "บริษัท มิตซู บีเอ็นที จำกัด").
+2. Check for the word "โดย" followed by any signature mark (scribble, stamp, image, or handwritten text).
+3. Return "Yes" if a signature mark is present, otherwise "No".
+4. If "Customer signee 1 (name of the signed person)" is not NULL, this field must be "Yes" — if missing, mark as "No" (invalid).
+
+"Customer signee 1 (name of the signed person)" - **PDF PATTERNS:** Look for names in parentheses under customer company section (e.g., "บริษัท มิตซู บีเอ็นที จำกัด"). **CRITICAL:** In many cases, customer names are NOT printed clearly. If no clear name in parentheses under customer section, return null (not "No")
+
+"Customer witness (has signature or not)" - **PDF PATTERNS:** Look for "โดย" followed by "พยาน" after customer company section. The structure typically shows multiple "โดย" lines for witnesses. Return "Yes" if these patterns exist after customer section
+
+"Customer witness (name of the signed person)" - **PDF PATTERNS:** Look for witness names in parentheses in the customer witness section (after customer signee). **CRITICAL:** Customer witness names are often NOT printed. If no clear name in parentheses for customer witness, return null (not "No"). Note: "(วริยา ประภานนท์)" may be CP Axtra's second witness, not customer witness
+
+**PDF-SPECIFIC THAI PATTERNS:**
+- Look for "โดย" (by/signed by) to identify signature lines
+- Names in parentheses "()" indicate printed signee names
+- "พยาน" indicates witness signatures
+- Company signatures appear under company names
+- Multiple "โดย" lines typically indicate multiple signatories

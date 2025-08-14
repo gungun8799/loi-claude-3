@@ -1,0 +1,33 @@
+Validate citizen ID and company registration fields. Return ONLY JSON array.
+
+Check "Customer Name" to determine type:
+- Contains "บริษัท" or "จำกัด" or "Co." or "Ltd." → Corporate customer
+- Otherwise → Individual customer
+
+**FOR INDIVIDUAL CUSTOMERS, validate these fields:**
+1. "Citizen ID Number" - Must be exactly 13 digits
+2. "Citizen ID expiration date" - Must be valid date
+3. "Name on Citizen ID card" - Must match Customer Name
+4. "Address on Citizen ID card" - Must be present
+
+**FOR CORPORATE CUSTOMERS, validate these fields:**
+1. "Citizen ID Number" - Extract from attached ID card (13 digits)
+2. "Name on Citizen ID card" - Must match one of the names listed in "Names on Company Certificate" (authorized signatories)
+3. "Company Registration Number" - Extract from certificate (10-15 digits)
+4. "Company Certificate issued date" - Look for text containing "ออกให้ ณ วันที่" and extract the date. Valid if issued date is within the last 6 months from today's date
+5. "Names on Company Certificate" - Extract all director names from certificate
+6. "Company Registered Address" - Extract registered address from certificate
+7. "แนบหนังสือรับรองบริษัท" - Check if certificate document is attached (Yes/No)
+8. "มีตราประทับบนหนังสือรับรองบริษัทหรือไม่" - Check for company stamp (Yes/No)
+
+Return ONLY this JSON format:
+[
+  {
+    "field": "exact field name",
+    "value": "actual value or null",
+    "valid": true/false,
+    "reason": "brief explanation"
+  }
+]
+
+IMPORTANT: Response must be valid JSON starting with [ and ending with ]

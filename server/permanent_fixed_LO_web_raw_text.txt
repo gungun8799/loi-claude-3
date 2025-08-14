@@ -1,0 +1,146 @@
+VIEW DOCUMENT PRINT LOG
+
+
+ PREVIOUS  NEXT  SAVE
+	VIEW DOCUMENT PRINT LOG
+
+
+
+	
+URGENT
+	LEASE OFFER	
+lease details
+tenant selection
+other information
+milestone
+clause
+lease approval form
+financial history
+attachments 0
+memo 0
+summary
+	
+LEASE OFFER NUMBER:
+5009/LO2505/00075	
+ACCEPTED
+View Workflow History View Workflow
+BUILDING:			5009 - บมจ. ซีพี แอ็กซ์ตร้า พระราม 2 (5009) SPECIAL NOTE:		บริการทาเล็บครบวงจรทั้งต่อเล็บ ต่อขนตา และ Spa
+	New Lease has been generated. Please proceed to update lease account information by following the link provided
+LEASE:			15009000069 LEASE TYPE:			Permanent -> Permanent - Fixed Monthly (Standard) REVERSION STATUS:		New USAGE TYPE:		Group C - Rent&Service LEASE TYPE RENTAL STRUCTURE DESCRIPTION:		[Fixed Rent, Service Charge - Fixed] [Frequency: Monthly] CUSTOMER:				015404 - นางสาวสุนิสา ใจอ่อน
+CUSTOMER VAT BRANCH:		00000 - เลขที่ 85/64 ซอยพระรามที่ 2 ซอย 62, แยก 1- 7 แขวงแสมดำ, เขตบางขุนเทียน, กรุงเทพมหานคร 10150 Thailand
+BRAND:		SA Nails & Eyelash Pretty PREFERRED / SHOP NAME:		SA Nails & Eyelash Pretty TENANT CATEGORY:		PER - Permanent TENANT TYPE:		PNL2 - PN Local - Health & Beauty ANCHOR TYPE:		Non-Anchor IS PLAYLAND (SEND FOR AP REFUND / NETTING):		
+ LEASE RENT TYPE:		Fixed
+Lease Dates LEASE OFFER DATE:		09-Jul-2025 LEASE OFFER EXPIRY DATE:		18-Aug-2026
+ RENT-FREE FITTING OUT PERIOD FROM:		 FITTING OUT PERIOD (DAYS):		 RENT-FREE FITTING OUT PERIOD TO:		 
+ PROPOSED LEASE COMMENCEMENT DATE:		01-May-2025 PROPOSED LEASE TERM MONTHS:		12.00 PROPOSED LEASE EXPIRY DATE:		30-Apr-2026
+Financial Details BUSINESS ENTITY:		081 - CPAxtra COST CENTRE:		10059 - EC Rama 2 (5009) AR NATURAL ACCOUNT:		15150 - Rents receivable on malls (Horizon/MRI) ACTIVITY:		00024 - Mall – Fixed Permanent Lease Spaces PROPERTY TYPE:		Hypermarket PROPERTY REGION:		Bangkok PROPERTY SUB TYPE:		Neighborhood Mall PROPERTY CLASS:		Class A SPACE TYPE:		Permanent SUBJECT TO UNIT(S) AVAILABILITY:		
+
+		If checked, system will allow multiple offers for same unit with overlapping period to be submitted and final acceptance is subject to unit availability.
+		 
+ ADD DELETE REFRESH SPACE NLA VIEW MINIMUM ROS
+	SPACE	NLA	IS PROVISIONAL?	NLA TYPE	PROPERTY AREA	PROPERTY ZONE	SPACE DESIGN TYPE	UNIT START DATE
+	 All Locations > CPAxtra > บมจ. ซีพี แอ็กซ์ตร้า พระราม 2 (5009) > Second > P2027	18.00	No	Surveyed	Indoor	Zone A	PN Local - Health & Beauty	
+ 	 	18.00	 	 	 	 	 	 
+
+1
+	1 item(s) total
+Recurring Billing BILLING OPTION:		
+Calendar Month
+
+
+Anniversary Month
+
+ BILLING FREQUENCY:		Monthly PAYMENT TERM:		Due in 7 days
+Rental Schedule RENTAL RATIO (%):		40.00 LEASE PROPERTY TAX:			PTS - PT Standard
+REFRESH
+PERIOD FROM	PERIOD TO	UNIT(S)	GROSS RENT (P.M.)	GROSS RENT (PSMPM)	NET RENT (P.M.)	NET RENT (PSMPM)	FIXED RENT (PSMPM)	SERVICE CHARGE - FIXED (PSMPM)	LAND AND BUILDING TAX (PSMPM)
+01-May-2025	30-Apr-2026	P2027	13,802.05	766.78	5,308.48	294.92	294.92	442.37	29.49
+
+
+Monthly Charges: Yes
+Monthly Amount of Charges (Please input Lease Year = 0, if you want to set charges for whole lease period.)   
+	
+ ADD DELETECONVERSION TOOL
+	 	LEASE YEAR	START DATE	END DATE	AMOUNT	MONTHLY AMOUNT	MINIMUM ROS - MONTHLY RATE (PSM)
+			01-May-2025	30-Apr-2026	PSMPM:		737.2889	13,271.2000	1,063.00
+
+1
+	1 item(s) total
+REFRESH MONTHLY CHARGE
+	 	SPACE	APPLICABLE START DATE	APPLICABLE END DATE	CHARGE TYPE	CHARGE DESCRIPTION	IS RENT?	AMOUNT	MONTHLY AMOUNT	TAX CODE	TAX AMOUNT	TOTAL AMOUNT INCLUDING TAX	WAIVED	REMARKS
+			01-May-2025	30-Apr-2026	 Fixed Rent	Fixed Rent	Yes	PSMPM:		294.9156 TAX INCLUDED:		
+	5,308.4800	NOV	0.00	5,308.48	No	
+			01-May-2025	30-Apr-2026	 Service Charge - Fixed	Service Charge - Fixed	No	PSMPM:		442.3733 TAX INCLUDED:		
+	7,962.7200	S-7	557.39	8,520.11	No	
+			01-May-2025	30-Apr-2026	 Land and Building Tax	Land and Building Tax	No	PSMPM:		29.4916 TAX INCLUDED:		
+	530.8480	NOV	0.00	530.85	No	
+ 	 	 	 	 	 	 	 	 	 	 	 	 	 	 
+1
+	3 item(s) total
+Other Monthly Charges: Yes
+ ADD DELETE
+	 	 	SPACE	APPLICABLE START DATE	APPLICABLE END DATE	CHARGE TYPE	CHARGE DESCRIPTION	MONTHLY AMOUNT	TAX CODE	TAX AMOUNT	TOTAL AMOUNT INCLUDING TAX	WAIVED	REMARKS
+			P2027	01-May-2025	30-Apr-2026	 Cool Air Service Fee	Cool Air Service Fee	648.80	S-7	45.42	694.22	No	
+			P2027	01-May-2025	30-Apr-2026	 Common Area Cool Air Service Fee	Common Area Cool Air Service Fee	1,080.00	S-7	75.60	1,155.60	No	
+ 	 	 	 	 	 	 	 	 	 	 	 	 	 
+
+1
+	2 item(s) total
+GTO:No
+
+GTO RENT COMPONENT?:		
+Utility: Yes
+HAS UTILITY?:		
+Meter Types   
+	
+ ADD DELETE SELECTED
+	 	METER TYPE	TARIFF (AS AT CONTRACT START DATE
+		ELECTRICITY	7.00
+
+1
+	1 item(s) total
+SD:Yes
+
+CALCULATE DEPOSIT
+
+CUSTOMER IS WAIVED FROM DEPOSIT?:		
+ MINIMUM DEPOSIT MONTH FROM CUSTOMER:		month(s)
+TENANT SELECTION PASS?:		
+Policy Security Deposit:	3.00 month(s) /	39,813.60 $		
+Proposed Security Deposit (A)	4.00 month(s) /	53,084.80 $		
+Additional Security Deposit (B)	0.00 month(s) /	0.00 $		
+
+
+Total Deposit (C=A+B)	4.00 month(s) /	53,084.80 $		
+Paid by Guarantee and other transfer (D)	0.00 month(s) /	0.00 $		
+Total Cash Deposit to bill (C-D or 0 which higher)	4.00 month(s) /	53,084.80 $			
+ TOTAL RENTAL DEPOSIT REQUIRED:		21,233.92 TOTAL SERVICE DEPOSIT REQUIRED:		31,850.88
+
+One Time Charges: No
+ ADD DELETE
+ 	 	 	CHARGE TYPE	CHARGE DESCRIPTION	AMOUNT	TAX CODE	TAX AMOUNT	TOTAL AMOUNT INCLUDING TAX	IS WAIVED?	TOTAL AMOUNT AFTER WAIVE	REMARKS
+No items
+ 	 	 	 	 	 	 	 	 	 	 	 
+Other information/Charges STAMP DUTY AMOUNT:		 RENOVATION SUBSIDIES $:		 RENOVATION SUBSIDIES CONDITION:		
+	When left blank, it will take default setting for lease. Otherwise enter a rate for this particular lease.
+LATE PAYMENT INTEREST RATE TYPE:		
+Fixed (Annual)
+
+
+Fixed (Monthly)
+
+
+Fixed (Daily)
+
+ CLEAR RATE TYPE LD CHARGES (PSMPD):		 OPENING PROMOTION FEE:		 OVERDUE CHARGE (PSMPD):		
+Initial Invoice(s) / Cash Charge(s) CALCULATE CHARGES
+DESCRIPTION	CHARGE TYPE	AMOUNT	TAX CODE	TAX AMOUNT	TOTAL AMOUNT INCLUDING TAX
+Tenancy Deposit	 Tenancy Deposit	21,233.92	NOV	0.00	21,233.92
+Service Deposit	 Service Deposit	31,850.88	S-7	2,229.56	34,080.44
+ 	 	53,084.80	 	2,229.56	55,314.36
+Renewal Terms OPTION TO RENEW?:		
+Has Early Terminate/ Exit Clause HAS EARLY TERMINATE/ EXIT CLAUSE:		
+FIRST CREATED BY:		Phatcharin Somlee on 19-May-2025 09:40:09 AM (85 days ago) LAST MODIFIED BY:		สุดนู นุชนารถ on 18-Jul-2025 09:15:51 PM (24 days ago) ASSIGNED USER(S):		Phatcharin Somlee ASSIGNED POSITION(S):		Assistant Leasing Manager (ALL) (สุนัฏฏา แก้วดา, สิริยาพร พูลสิทธิ์, ศิริลักษณ์ สวัสดิ์ผล, กวิสรา หนูศรี, กัญญาณัฐ พิมพกรรณ์, ปัณณรัตน์ วัฒนศักดิ์วรากุล, Sitthisak Thimahan, Apichat Tiwawong, Sumintra Meesutha, Sukanya Budkum, Anongnad Kaewda, Phatcharin Somlee, Suthiya Chansri, Chanidapa Martbangong, Supap Singpat, Netwongluk Pobuth, Chitsanucha Sornwichian, Nattamon Rattanatrang, Thunhatai Chunngew, Saisuda Phimphijan, กัญญาณัฐ คำเพชร, Kittiya Homhun, พัตรพิมล ทรงเลิศศรัณย์, Praema Jankhonkhan, Pannipa Mothina, Kanitta Krobtaku, Kodchakorn Phokhamphai, Thanaporn Chantate, ซามีลา จัมบา, Nichapat Homwan, Thansinee Laedukham, Jarupa Mahabunthu, Sataya Tangsuchon, Pattanun Panudom, Nannapas Niemprasert, Nattakorn Yamebubpha, Kansuda Sawatphadungkit, Suchada Rasri, Jerina Thipwong, Kanyapat Thumthong, Niramith Thimahan)
+Leasing Manager (ALL) (เมธาพร สายเพชร, ชุติมันต์ แสงอรุณ, อุรัสยา จุ้ยกระยาง, พรชนก ศรีขำ, สุนัฏฏา แก้วดา, สิริยาพร พูลสิทธิ์, ศิริลักษณ์ สวัสดิ์ผล, กวิสรา หนูศรี, กัญญาณัฐ พิมพกรรณ์, สุชิรา เกษดี, ปวรวัฒน์ กิจเดช, เกียรติยศ วิสิทธิวงษ์, วรินทร วันเพ็ญ, นาฏยา นวลแดงแสงสุรีย์, อัจฉริยา ใสแจ่ม, อิทธิพันธ์ ว่องสาทรกิจ, กิตติธัช ทะสะระ, อรสา สุขสุพล, พรชัย ตรีศกประพฤทธิ์, อรุณศรี ธีระกุลพิศุทธิ์, ชุติมณฑน์ บุณโยดม, สุนันท์ สนธิวงศ์, ณภัสฉัตร์ ปีวราธนากิตติ์, จิรัฏฐิติกาล พุทธเจริญ, วลัยลักษณ์ ศิริเลิศสมบัติ, นิธินันท์ อุดมจรรยาวัฒน์, วริยา ประภานนท์, สุรีมาศ รักแคว้น, สาธิต พันธ์ศรี, วารุณี เมฆเกิดชู, สมศักดิ์ จารุจารีต, เกรียงไกร ขำปรางค์, ปัณณรัตน์ วัฒนศักดิ์วรากุล, ศิรินทิพย์ มะระประเสริฐศักดิ์, รภากร เมืองครุฑ, นาฏยา จินดารักษ์, Sitthisak Thimahan, Apichat Tiwawong, Sumintra Meesutha, สมคิด ศรีสุขภิญโญ, รินรดา คงเพชร, Sukanya Budkum, กัลยา ชื่นบาน, พิมพ์พิมล ปัญญาพูนตระกูล, ณิชาพัฏฐ์ ประเสริฐศรี, Phatcharin Somlee, ชยพล ลิ้มเทียมรัตน์, สมัชชา กันทะวงศ์, ณัฐพล ยิ่งอารีย์, จุฬาลักษณ์ วิริยะ, นุชสรา อินทรกำแหง, สิรินรี เหล็กเพชร, ภรณ์ทิพย์ วณาพรรณ์, นพพร ธีรฐิตยางกูร, ชรินทร์ทิพย์ แตงวิเชียร, นิรชา ก้องดำรงค์กุล, พัทธนันท์ มีสุข เปโตรวิช, พรพิรุณ อุ่นบุญเรือง, กานต์ธิดา หนุนภักดี, วิมลมาศ บัวเพชร, นิศารัตน์ นรินทร์ศิลป์, รุ้งวารีย์ ชวาลวราเกียรติ, ณพวิช เจนวากรวงศ์, ณัฐภัทร สมิทธิลีลา)
+Leasing Manager (บริษัท เอก-ชัยฯ พระราม 2 (5009)) (No one)
+Leasing Manager (Ek-Chai) (No one)

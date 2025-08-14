@@ -12,7 +12,7 @@ Web-specific validation rules for required fields:
 
 "Building Name" - Must be present and contain building information
 
-"Unit ID" - Must be present in format PXXXX
+"Unit ID" - Must be present. Accept formats: PXXXX (e.g., P001) or PGXXX (e.g., PG047)
 
 "Space (NLA)" - Must be present as numerical value
 

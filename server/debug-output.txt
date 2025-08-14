@@ -1,0 +1,812 @@
+🔍 DEBUGGING COMPARISON DATA FLOW
+======================================================================
+(node:79136) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/harveygunjarueg/my-vision-app%20Cluade%20Fix/server/sequentialProcessor.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/harveygunjarueg/my-vision-app Cluade Fix/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✅ Successfully imported SequentialProcessor
+✅ Loaded PDF raw text: 22384 characters
+✅ Loaded Web raw text: 8578 characters
+[PromptManager] Using prompts directory: /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts
+
+🔍 STEP 1: PDF Data Extraction
+==================================================
+[Sequential] Starting PDF processing for permanent_fixed_LO
+[Sequential] Processing step: basic_info
+[📁 Loading prompt file] permanent_fixed/fields/basic_info.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/basic_info.txt
+[✅ Prompt loaded] 4562 characters from permanent_fixed/fields/basic_info.txt
+[DEBUG stripThinkTags] Input length: 917
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Building Name": "บมจ. ซีพี แอ็กซ์ตร้า พระราม 2",
+  "Building ID": "5009",
+  "อยู่กองทรัสต์หรือไม่": "No",
+  "แบบสัญญากองทรัสต์": "Valid",
+  "Contract Number": "5009_LO2505_00075",
+  "Bran
+[DEBUG stripThinkTags] Last 200 chars:  "21233.92",
+  "Service Deposit": "31850.88",
+  "Net Rent (p.m.)": "5308.48",
+  "Lease Type": "Permanent Fixed",
+  "Tenant Type": "Health & Beauty",
+  "Proposed lease expiry date": "2026-04-30"
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 904
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 904
+[DEBUG stripThinkTags] Output preview: {
+  "Building Name": "บมจ. ซีพี แอ็กซ์ตร้า พระราม 2",
+  "Building ID": "5009",
+  "อยู่กองทรัสต์หรือไม่": "No",
+  "แบบสัญญากองทรัสต์": "Valid",
+  "Contract Number": "5009_LO2505_00075",
+  "Brand Name":
+[Sequential] Step basic_info completed, 22 fields extracted
+[Sequential] Processing step: tenant_info
+[📁 Loading prompt file] permanent_fixed/fields/tenant_info.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/tenant_info.txt
+[✅ Prompt loaded] 2836 characters from permanent_fixed/fields/tenant_info.txt
+[DEBUG stripThinkTags] Input length: 394
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Tenant Type": "PN Health & Beauty",
+  "Tenant selection": "Yes",
+  "Big Tenant": "No",
+  "Space Design Type": null, 
+  "Billing Options": "Calendar Month", 
+  "Billing Frequency": "Monthl
+[DEBUG stripThinkTags] Last 200 chars: Monthly",
+  "Payment Term": null, 
+  "Monthly rental rate": 5308.48,
+  "Monthly Service Rate": 7962.72,
+  "Rental Deposit": 21233.92,
+  "Service Deposit": 31850.88,
+  "Tenancy Deposit": 53084.8
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 381
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 381
+[DEBUG stripThinkTags] Output preview: {
+  "Tenant Type": "PN Health & Beauty",
+  "Tenant selection": "Yes",
+  "Big Tenant": "No",
+  "Space Design Type": null, 
+  "Billing Options": "Calendar Month", 
+  "Billing Frequency": "Monthly",
+  "P
+[Sequential] Step tenant_info completed, 12 fields extracted
+[Sequential] Processing step: lease_terms
+[📁 Loading prompt file] permanent_fixed/fields/lease_terms.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/lease_terms.txt
+[✅ Prompt loaded] 10281 characters from permanent_fixed/fields/lease_terms.txt
+[DEBUG stripThinkTags] Input length: 823
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Lease Type": "Permanent Fixed",
+  "Lease property tax rate": "10.00",
+  "Monthly charge": "Yes",
+  "Year 1 : Contract Start date": "2025-05-01",
+  "Year 1 : Contract End date": "2026-04-3
+[DEBUG stripThinkTags] Last 200 chars: Year 3 : Charge Type": null,
+  "Year 3 : Monthly Amount of rent": null,
+  "Year 3 : Monthly Amount of service": null,
+  "Total Rent Deposits": "21233.92",
+  "Total Service Deposits": "31850.88"
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 810
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 810
+[DEBUG stripThinkTags] Output preview: {
+  "Lease Type": "Permanent Fixed",
+  "Lease property tax rate": "10.00",
+  "Monthly charge": "Yes",
+  "Year 1 : Contract Start date": "2025-05-01",
+  "Year 1 : Contract End date": "2026-04-30",
+  "Y
+[Sequential] Step lease_terms completed, 20 fields extracted
+[Sequential] Processing step: service_charges
+[📁 Loading prompt file] permanent_fixed/fields/service_charges.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/service_charges.txt
+[✅ Prompt loaded] 3949 characters from permanent_fixed/fields/service_charges.txt
+[DEBUG stripThinkTags] Input length: 892
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Other service charge before tax (in the renting space)": "648.80",
+  "Other service charge (in the renting space) Charge description": "ค่าบริการพิเศษสำหรับไอเย็น(ภายในสถานที่เช้า)",
+  "O
+[DEBUG stripThinkTags] Last 200 chars: ace)": "0.00",
+  "Other service charge (public space) Charge description": null,
+  "Other service charge (public space) start date": null,
+  "Other service charge (public space) end date": null
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 879
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 879
+[DEBUG stripThinkTags] Output preview: {
+  "Other service charge before tax (in the renting space)": "648.80",
+  "Other service charge (in the renting space) Charge description": "ค่าบริการพิเศษสำหรับไอเย็น(ภายในสถานที่เช้า)",
+  "Other ser
+[Sequential] Step service_charges completed, 12 fields extracted
+[Sequential] Processing step: utilities
+[📁 Loading prompt file] permanent_fixed/fields/utilities.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/utilities.txt
+[✅ Prompt loaded] 1459 characters from permanent_fixed/fields/utilities.txt
+[DEBUG stripThinkTags] Input length: 170
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Include Utility": "Yes",
+  "Utilities charge (water)": "18.66",
+  "Utilities charge (Electricity)": "7.00",
+  "Utilities charge (cooking gas)": "0.00"
+}
+```
+
+[DEBUG stripThinkTags] Last 200 chars: ```json
+{
+  "Include Utility": "Yes",
+  "Utilities charge (water)": "18.66",
+  "Utilities charge (Electricity)": "7.00",
+  "Utilities charge (cooking gas)": "0.00"
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 157
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 157
+[DEBUG stripThinkTags] Output preview: {
+  "Include Utility": "Yes",
+  "Utilities charge (water)": "18.66",
+  "Utilities charge (Electricity)": "7.00",
+  "Utilities charge (cooking gas)": "0.00"
+}
+[Sequential] Step utilities completed, 4 fields extracted
+[Sequential] Processing step: signatures
+[📁 Loading prompt file] permanent_fixed/fields/signatures.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/signatures.txt
+[✅ Prompt loaded] 3452 characters from permanent_fixed/fields/signatures.txt
+[DEBUG stripThinkTags] Input length: 494
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "CP Axtra signee 1 (has signature or not)": "Yes",
+  "CP Axtra signee 1 (name of the signed person)": "ณฐวรรณ อินสว่าง",
+  "CP Axtra witness (has signature or not)": "Yes",
+  "CP Axtra wit
+[DEBUG stripThinkTags] Last 200 chars: e or not)": "Yes",
+  "Customer signee 1 (name of the signed person)": "สุนิสา ใจอ่อน",
+  "Customer witness (has signature or not)": "Yes",
+  "Customer witness (name of the signed person)": null
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 481
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 481
+[DEBUG stripThinkTags] Output preview: {
+  "CP Axtra signee 1 (has signature or not)": "Yes",
+  "CP Axtra signee 1 (name of the signed person)": "ณฐวรรณ อินสว่าง",
+  "CP Axtra witness (has signature or not)": "Yes",
+  "CP Axtra witness (na
+[Sequential] Step signatures completed, 8 fields extracted
+[Sequential] Processing step: citizen_id
+[📁 Loading prompt file] permanent_fixed/fields/citizen_id.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/citizen_id.txt
+[✅ Prompt loaded] 2336 characters from permanent_fixed/fields/citizen_id.txt
+[DEBUG stripThinkTags] Input length: 538
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Name on Citizen ID card": "น.ส. สุนิสา ใจอ่อน",
+  "Address on Citizen ID card": "85/64 ซ.พระรามที่ 2 ซอย 62 แขวงแสมดำ เขตบางขุนเทียน กรุงเทพมหานคร 10150",
+  "Citizen ID Number": "31501001
+[DEBUG stripThinkTags] Last 200 chars: "Names on Company Certificate": null,
+  "Company Registered Address": null,
+  "แนบหนังสือรับรองบริษัท": "No",
+  "มีตราประทับบนหนังสือรับรองบริษัทหรือไม่": "No",
+  "Workflow status": "Accepted" 
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 525
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 525
+[DEBUG stripThinkTags] Output preview: {
+  "Name on Citizen ID card": "น.ส. สุนิสา ใจอ่อน",
+  "Address on Citizen ID card": "85/64 ซ.พระรามที่ 2 ซอย 62 แขวงแสมดำ เขตบางขุนเทียน กรุงเทพมหานคร 10150",
+  "Citizen ID Number": "3150100126158",
+
+[Sequential] Step citizen_id completed, 11 fields extracted
+[Sequential] Completed PDF processing, total fields: 83
+PDF Extraction: 83 fields extracted
+
+🌐 STEP 2: Web Data Extraction
+==================================================
+[Sequential] Starting WEB processing for permanent_fixed_unknown
+[Sequential] Processing step: basic_info
+[📁 Loading prompt file] permanent_fixed/fields/basic_info.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/basic_info.txt
+[✅ Prompt loaded] 4562 characters from permanent_fixed/fields/basic_info.txt
+[DEBUG stripThinkTags] Input length: 941
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Building Name": "บมจ. ซีพี แอ็กซ์ตร้า พระราม 2",
+  "Building ID": "5009",
+  "อยู่กองทรัสต์หรือไม่": "No",
+  "แบบสัญญากองทรัสต์": "Valid",
+  "Contract Number": "5009/LO2505/00075",
+  "Bran
+[DEBUG stripThinkTags] Last 200 chars:  "Service Deposit": 31850.88,
+  "Net Rent (p.m.)": 5308.48,
+  "Lease Type": "Permanent Fixed",
+  "Tenant Type": "PNL2 - PN Local - Health & Beauty",
+  "Proposed lease expiry date": "2026-04-30"
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 928
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 928
+[DEBUG stripThinkTags] Output preview: {
+  "Building Name": "บมจ. ซีพี แอ็กซ์ตร้า พระราม 2",
+  "Building ID": "5009",
+  "อยู่กองทรัสต์หรือไม่": "No",
+  "แบบสัญญากองทรัสต์": "Valid",
+  "Contract Number": "5009/LO2505/00075",
+  "Brand Name":
+[Sequential] Step basic_info completed, 22 fields extracted
+[Sequential] Processing step: tenant_info
+[📁 Loading prompt file] permanent_fixed/fields/tenant_info.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/tenant_info.txt
+[✅ Prompt loaded] 2836 characters from permanent_fixed/fields/tenant_info.txt
+[DEBUG stripThinkTags] Input length: 461
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Tenant Type": "PN Local - Health & Beauty",
+  "Tenant selection": "Yes",
+  "Big Tenant": "No",
+  "Space Design Type": "PN Local - Health & Beauty",
+  "Billing Options": "Calendar Month",
+
+[DEBUG stripThinkTags] Last 200 chars:  days",
+  "Monthly rental rate": 13271.20,
+  "Monthly Service Rate": 8520.11,
+  "Rental Deposit": 21233.92,
+  "Service Deposit": 31850.88,
+  "Tenancy Deposit": 53084.80,
+  "Rental Ratio": 40.00
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 448
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 448
+[DEBUG stripThinkTags] Output preview: {
+  "Tenant Type": "PN Local - Health & Beauty",
+  "Tenant selection": "Yes",
+  "Big Tenant": "No",
+  "Space Design Type": "PN Local - Health & Beauty",
+  "Billing Options": "Calendar Month",
+  "Billi
+[Sequential] Step tenant_info completed, 13 fields extracted
+[Sequential] Processing step: lease_terms
+[📁 Loading prompt file] permanent_fixed/fields/lease_terms.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/lease_terms.txt
+[✅ Prompt loaded] 10281 characters from permanent_fixed/fields/lease_terms.txt
+[DEBUG stripThinkTags] Input length: 842
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Lease Type": "Permanent Fixed",
+  "Lease property tax rate": "NULL",
+  "Monthly charge": "Yes",
+  "Year 1 : Contract Start date": "2025-05-01",
+  "Year 1 : Contract End date": "2026-04-30
+[DEBUG stripThinkTags] Last 200 chars:  : Charge Type": "NULL",
+  "Year 3 : Monthly Amount of rent": "NULL",
+  "Year 3 : Monthly Amount of service": "NULL",
+  "Total Rent Deposits": "21233.92",
+  "Total Service Deposits": "31850.88"
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 829
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 829
+[DEBUG stripThinkTags] Output preview: {
+  "Lease Type": "Permanent Fixed",
+  "Lease property tax rate": "NULL",
+  "Monthly charge": "Yes",
+  "Year 1 : Contract Start date": "2025-05-01",
+  "Year 1 : Contract End date": "2026-04-30",
+  "Ye
+[Sequential] Step lease_terms completed, 20 fields extracted
+[Sequential] Processing step: service_charges
+[📁 Loading prompt file] permanent_fixed/fields/service_charges.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/service_charges.txt
+[✅ Prompt loaded] 3949 characters from permanent_fixed/fields/service_charges.txt
+[DEBUG stripThinkTags] Input length: 812
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Other service charge before tax (in the renting space)": null,
+  "Other service charge (in the renting space) Charge description": null,
+  "Other service charge (in the renting space) sta
+[DEBUG stripThinkTags] Last 200 chars: ace)": "0.00",
+  "Other service charge (public space) Charge description": null,
+  "Other service charge (public space) start date": null,
+  "Other service charge (public space) end date": null
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 799
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 799
+[DEBUG stripThinkTags] Output preview: {
+  "Other service charge before tax (in the renting space)": null,
+  "Other service charge (in the renting space) Charge description": null,
+  "Other service charge (in the renting space) start date"
+[Sequential] Step service_charges completed, 12 fields extracted
+[Sequential] Processing step: utilities
+[📁 Loading prompt file] permanent_fixed/fields/utilities.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/utilities.txt
+[✅ Prompt loaded] 1459 characters from permanent_fixed/fields/utilities.txt
+[DEBUG stripThinkTags] Input length: 163
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Include Utility": "Yes",
+  "Utilities charge (water)": 0.00,
+  "Utilities charge (Electricity)": 7.00,
+  "Utilities charge (cooking gas)": 0.00
+}
+```
+
+[DEBUG stripThinkTags] Last 200 chars: ```json
+{
+  "Include Utility": "Yes",
+  "Utilities charge (water)": 0.00,
+  "Utilities charge (Electricity)": 7.00,
+  "Utilities charge (cooking gas)": 0.00
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 150
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 150
+[DEBUG stripThinkTags] Output preview: {
+  "Include Utility": "Yes",
+  "Utilities charge (water)": 0.00,
+  "Utilities charge (Electricity)": 7.00,
+  "Utilities charge (cooking gas)": 0.00
+}
+[Sequential] Step utilities completed, 4 fields extracted
+[Sequential] Processing step: signatures
+[📁 Loading prompt file] permanent_fixed/fields/signatures.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/signatures.txt
+[✅ Prompt loaded] 3452 characters from permanent_fixed/fields/signatures.txt
+[DEBUG stripThinkTags] Input length: 447
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "CP Axtra signee 1 (has signature or not)": "No",
+  "CP Axtra signee 1 (name of the signed person)": null,
+  "CP Axtra witness (has signature or not)": "No",
+  "CP Axtra witness (name of t
+[DEBUG stripThinkTags] Last 200 chars: (has signature or not)": "No",
+  "Customer signee 1 (name of the signed person)": null,
+  "Customer witness (has signature or not)": "No",
+  "Customer witness (name of the signed person)": null
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 434
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 434
+[DEBUG stripThinkTags] Output preview: {
+  "CP Axtra signee 1 (has signature or not)": "No",
+  "CP Axtra signee 1 (name of the signed person)": null,
+  "CP Axtra witness (has signature or not)": "No",
+  "CP Axtra witness (name of the signe
+[Sequential] Step signatures completed, 8 fields extracted
+[Sequential] Processing step: citizen_id
+[📁 Loading prompt file] permanent_fixed/fields/citizen_id.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/fields/citizen_id.txt
+[✅ Prompt loaded] 2336 characters from permanent_fixed/fields/citizen_id.txt
+[DEBUG stripThinkTags] Input length: 548
+[DEBUG stripThinkTags] First 200 chars: ```json
+{
+  "Name on Citizen ID card": "นางสาวสุนิสา ใจอ่อน",
+  "Address on Citizen ID card": "เลขที่ 85/64 ซอยพระรามที่ 2 ซอย 62, แยก 1- 7 แขวงแสมดำ, เขตบางขุนเทียน, กรุงเทพมหานคร 10150 Thailand",
+  
+[DEBUG stripThinkTags] Last 200 chars:  "Names on Company Certificate": null,
+  "Company Registered Address": null,
+  "แนบหนังสือรับรองบริษัท": "No",
+  "มีตราประทับบนหนังสือรับรองบริษัทหรือไม่": "No",
+  "Workflow status": "Accepted"
+}
+```
+
+[DEBUG extractValidJson] Trying object at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 535
+[DEBUG tryExtractJsonFromPosition] Valid object found
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 535
+[DEBUG stripThinkTags] Output preview: {
+  "Name on Citizen ID card": "นางสาวสุนิสา ใจอ่อน",
+  "Address on Citizen ID card": "เลขที่ 85/64 ซอยพระรามที่ 2 ซอย 62, แยก 1- 7 แขวงแสมดำ, เขตบางขุนเทียน, กรุงเทพมหานคร 10150 Thailand",
+  "Citizen
+[Sequential] Step citizen_id completed, 11 fields extracted
+[Sequential] Completed WEB processing, total fields: 84
+Web Extraction: 84 fields extracted
+
+📊 STEP 3: Check Problematic Fields in Extracted Data
+============================================================
+PDF Data:
+  ✅ HAS VALUE Total Rent Deposits: "21233.92"
+  ✅ HAS VALUE Total Service Deposits: "31850.88"
+  ✅ HAS VALUE Other service charge before tax (Common area): "1080.00"
+  ✅ HAS VALUE Year 1 : Monthly Amount of rent: "5308.48"
+  ✅ HAS VALUE Year 1 : Monthly Amount of service: "7962.72"
+
+Web Data:
+  ✅ HAS VALUE Total Rent Deposits: "21233.92"
+  ✅ HAS VALUE Total Service Deposits: "31850.88"
+  ✅ HAS VALUE Other service charge before tax (Common area): "1080.00"
+  ✅ HAS VALUE Year 1 : Monthly Amount of rent: "5308.48"
+  ✅ HAS VALUE Year 1 : Monthly Amount of service: "7962.72"
+
+⚖️  STEP 4: Run Comparison Process
+==================================================
+[Sequential] Starting comparison processing for permanent_fixed_LO
+[Sequential] Comparing category: basic
+[🔍 Creating comparison prompt] Category: basic, ContractType: permanent_fixed, ContractNumber: LO2505/00075
+[📁 Loading prompt file] permanent_fixed/compare/basic_fields.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/compare/basic_fields.txt
+[✅ Prompt loaded] 1739 characters from permanent_fixed/compare/basic_fields.txt
+[📋 Contract Config] Type: permanent_fixed, NumberType: LO, IsLR: false, ContractNumber: LO2505/00075
+[✅ Comparison prompt created] 1857 characters for basic
+[Debug] Basic comparison prompt preview: 
+--- COMPARISON CONTEXT ---
+Contract Type: PERMANENT FIXED
+Contract Number Type: LO
+Contract Number: LO2505/00075
+---
+Compare basic fields between PDF and Web sources for PERMANENT FIXED contracts. Return JSON array of comparison results.
+
+Compare these fields with flexible matching (allow contextual similarity, different formats):
+
+"อยู่กองทรัสต์หรือไม่" - Compare REIT status ("Yes" or "No"). Must match exactly between PDF and Web.
+
+"Building Name" - If field "อยู่กองทรัสต์หรือไม่" is "Yes", ju
+[DEBUG stripThinkTags] Input length: 1846
+[DEBUG stripThinkTags] First 200 chars: ```json
+[
+  {
+    "field": "อยู่กองทรัสต์หรือไม่",
+    "pdf": "No",
+    "web": "No",
+    "match": true,
+    "reason": "Exact match"
+  },
+  {
+    "field": "Building Name",
+    "pdf": "บมจ. ซีพี แอ็กซ์ต
+[DEBUG stripThinkTags] Last 200 chars: atch": true,
+    "reason": "Exact match"
+  },
+  {
+    "field": "Proposed lease expiry date",
+    "pdf": "2026-04-30",
+    "web": "2026-04-30",
+    "match": true,
+    "reason": "Exact match"
+  }
+]
+```
+
+[DEBUG extractValidJson] Trying array at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 1833
+[DEBUG tryExtractJsonFromPosition] Array contains validation-like objects
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 1833
+[DEBUG stripThinkTags] Output preview: [
+  {
+    "field": "อยู่กองทรัสต์หรือไม่",
+    "pdf": "No",
+    "web": "No",
+    "match": true,
+    "reason": "Exact match"
+  },
+  {
+    "field": "Building Name",
+    "pdf": "บมจ. ซีพี แอ็กซ์ตร้า พระร
+[Sequential] Comparison basic completed, 10 fields compared
+[Sequential] Comparing category: lease_terms
+[🔍 Creating comparison prompt] Category: lease_terms, ContractType: permanent_fixed, ContractNumber: LO2505/00075
+[📁 Loading prompt file] permanent_fixed/compare/lease_terms.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/compare/lease_terms.txt
+[✅ Prompt loaded] 4880 characters from permanent_fixed/compare/lease_terms.txt
+[📋 Contract Config] Type: permanent_fixed, NumberType: LO, IsLR: false, ContractNumber: LO2505/00075
+[✅ Comparison prompt created] 4998 characters for lease_terms
+[DEBUG stripThinkTags] Input length: 3790
+[DEBUG stripThinkTags] First 200 chars: ```json
+[
+  {
+    "field": "Lease Type",
+    "pdf": "Permanent Fixed",
+    "web": "Permanent Fixed",
+    "match": true,
+    "reason": "Both PDF and Web sources indicate a 'Permanent Fixed' lease type.
+[DEBUG stripThinkTags] Last 200 chars: ld": "Total Service Deposits",
+    "pdf": "31850.88",
+    "web": "31850.88",
+    "match": true,
+    "reason": "Both PDF and Web sources have the same total service deposit amount: 31850.88"
+  }
+]
+```
+
+[DEBUG extractValidJson] Trying array at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 3777
+[DEBUG tryExtractJsonFromPosition] Array contains validation-like objects
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 3777
+[DEBUG stripThinkTags] Output preview: [
+  {
+    "field": "Lease Type",
+    "pdf": "Permanent Fixed",
+    "web": "Permanent Fixed",
+    "match": true,
+    "reason": "Both PDF and Web sources indicate a 'Permanent Fixed' lease type."
+  },
+ 
+[Sequential] Comparison lease_terms completed, 19 fields compared
+[Sequential] Comparing category: service_charges
+[🔍 Creating comparison prompt] Category: service_charges, ContractType: permanent_fixed, ContractNumber: LO2505/00075
+[📁 Loading prompt file] permanent_fixed/compare/service_charges.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/compare/service_charges.txt
+[✅ Prompt loaded] 1583 characters from permanent_fixed/compare/service_charges.txt
+[📋 Contract Config] Type: permanent_fixed, NumberType: LO, IsLR: false, ContractNumber: LO2505/00075
+[✅ Comparison prompt created] 1701 characters for service_charges
+[DEBUG stripThinkTags] Input length: 2250
+[DEBUG stripThinkTags] First 200 chars: ```json
+[
+  {
+    "field": "Other service charge (in the renting space)",
+    "pdf": "648.80",
+    "web": null,
+    "match": false,
+    "reason": "PDF value is 648.80 and web value is null.  The speci
+[DEBUG stripThinkTags] Last 200 chars:  end date",
+    "pdf": "30 เมษายน 2569",
+    "web": "30-Apr-2026",
+    "match": true,
+    "reason": "Both represent April 30, 2026. Note: 2569 is the Thai Buddhist year equivalent to 2026."
+  }
+]
+```
+
+[DEBUG extractValidJson] Trying array at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 2237
+[DEBUG tryExtractJsonFromPosition] Array contains validation-like objects
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 2237
+[DEBUG stripThinkTags] Output preview: [
+  {
+    "field": "Other service charge (in the renting space)",
+    "pdf": "648.80",
+    "web": null,
+    "match": false,
+    "reason": "PDF value is 648.80 and web value is null.  The special rule 
+[Sequential] Comparison service_charges completed, 8 fields compared
+[Sequential] Comparing category: utilities
+[🔍 Creating comparison prompt] Category: utilities, ContractType: permanent_fixed, ContractNumber: LO2505/00075
+[📁 Loading prompt file] permanent_fixed/compare/utilities.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/compare/utilities.txt
+[✅ Prompt loaded] 1308 characters from permanent_fixed/compare/utilities.txt
+[📋 Contract Config] Type: permanent_fixed, NumberType: LO, IsLR: false, ContractNumber: LO2505/00075
+[✅ Comparison prompt created] 1426 characters for utilities
+[DEBUG stripThinkTags] Input length: 719
+[DEBUG stripThinkTags] First 200 chars: ```json
+[
+  {
+    "field": "Include Utility",
+    "pdf": "Yes",
+    "web": "Yes",
+    "match": true,
+    "reason": "Both values are 'Yes'"
+  },
+  {
+    "field": "Utilities charge (water)",
+    "pdf": 
+[DEBUG stripThinkTags] Last 200 chars:    "field": "Utilities charge (cooking gas)",
+    "pdf": "0.00",
+    "web": "0",
+    "match": true,
+    "reason": "Numeric values match after converting string to number. PDF: 0.00, WEB: 0"
+  }
+]
+```
+
+[DEBUG extractValidJson] Trying array at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 706
+[DEBUG tryExtractJsonFromPosition] Array contains validation-like objects
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 706
+[DEBUG stripThinkTags] Output preview: [
+  {
+    "field": "Include Utility",
+    "pdf": "Yes",
+    "web": "Yes",
+    "match": true,
+    "reason": "Both values are 'Yes'"
+  },
+  {
+    "field": "Utilities charge (water)",
+    "pdf": "18.66",
+[Sequential] Comparison utilities completed, 4 fields compared
+[Sequential] Comparing category: tax_deposits
+[🔍 Creating comparison prompt] Category: tax_deposits, ContractType: permanent_fixed, ContractNumber: LO2505/00075
+[📁 Loading prompt file] permanent_fixed/compare/tax_deposits.txt
+[🗂️ Full path] /Users/harveygunjarueg/my-vision-app Cluade Fix/server/prompts/permanent_fixed/compare/tax_deposits.txt
+[✅ Prompt loaded] 1084 characters from permanent_fixed/compare/tax_deposits.txt
+[📋 Contract Config] Type: permanent_fixed, NumberType: LO, IsLR: false, ContractNumber: LO2505/00075
+[✅ Comparison prompt created] 1202 characters for tax_deposits
+[DEBUG stripThinkTags] Input length: 184
+[DEBUG stripThinkTags] First 200 chars: ```json
+[
+  {
+    "field": "Lease property tax",
+    "pdf": "10.00",
+    "web": "NULL",
+    "match": false,
+    "reason": "Tax rule applied: Missing values in either source"
+  }
+]
+```
+
+[DEBUG stripThinkTags] Last 200 chars: ```json
+[
+  {
+    "field": "Lease property tax",
+    "pdf": "10.00",
+    "web": "NULL",
+    "match": false,
+    "reason": "Tax rule applied: Missing values in either source"
+  }
+]
+```
+
+[DEBUG extractValidJson] Trying array at position 8
+[DEBUG tryExtractJsonFromPosition] Found complete structure, length: 171
+[DEBUG tryExtractJsonFromPosition] Array contains validation-like objects
+[DEBUG extractValidJson] Successfully extracted JSON from position 8
+[DEBUG stripThinkTags] Successfully extracted JSON using bracket counting
+[DEBUG stripThinkTags] Output length: 171
+[DEBUG stripThinkTags] Output preview: [
+  {
+    "field": "Lease property tax",
+    "pdf": "10.00",
+    "web": "NULL",
+    "match": false,
+    "reason": "Tax rule applied: Missing values in either source"
+  }
+]
+[Sequential] Comparison tax_deposits completed, 1 fields compared
+[Sequential] Completed comparison processing, total comparisons: 42
+✅ Comparison completed: 42 comparisons
+
+🔍 STEP 5: Analyze Problematic Comparisons
+============================================================
+
+✅ Year 1 : Monthly Amount of rent:
+  PDF: "5308.48"
+  Web: "5308.48"
+  Reason: Both PDF and Web sources have the same monthly rent amount: 5308.48
+
+✅ Year 1 : Monthly Amount of service:
+  PDF: "7962.72"
+  Web: "7962.72"
+  Reason: Both PDF and Web sources have the same monthly service amount: 7962.72
+
+✅ Total Rent Deposits:
+  PDF: "21233.92"
+  Web: "21233.92"
+  Reason: Both PDF and Web sources have the same total rent deposit amount: 21233.92
+
+✅ Total Service Deposits:
+  PDF: "31850.88"
+  Web: "31850.88"
+  Reason: Both PDF and Web sources have the same total service deposit amount: 31850.88
+
+🔍 STEP 6: Check for Field Name Mismatches
+============================================================
+
+Fields containing "Deposit" in PDF:
+  "Rental Deposit": "21233.92"
+  "Service Deposit": "31850.88"
+  "Tenancy Deposit": "53084.8"
+  "Total Rent Deposits": "21233.92"
+  "Total Service Deposits": "31850.88"
+
+Fields containing "Deposit" in Web:
+  "Rental Deposit": "21233.92"
+  "Service Deposit": "31850.88"
+  "Tenancy Deposit": "53084.8"
+  "Total Rent Deposits": "21233.92"
+  "Total Service Deposits": "31850.88"
+
+🎯 STEP 7: What Should Be Passed to Comparison
+============================================================
+
+Expected comparison data:
+Total Rent Deposits:
+  PDF should pass: "21233.92"
+  Web should pass: "21233.92"
+  Expected result: ✅ MATCH (both have values)
+Total Service Deposits:
+  PDF should pass: "31850.88"
+  Web should pass: "31850.88"
+  Expected result: ✅ MATCH (both have values)
+Other service charge before tax (Common area):
+  PDF should pass: "1080.00"
+  Web should pass: "1080.00"
+  Expected result: ✅ MATCH (both have values)
+Year 1 : Monthly Amount of rent:
+  PDF should pass: "5308.48"
+  Web should pass: "5308.48"
+  Expected result: ✅ MATCH (both have values)
+Year 1 : Monthly Amount of service:
+  PDF should pass: "7962.72"
+  Web should pass: "7962.72"
+  Expected result: ✅ MATCH (both have values)
+
+🏆 COMPARISON DATA DEBUG COMPLETE
+Check the output above for data flow issues!

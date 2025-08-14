@@ -1,0 +1,30 @@
+Validate citizen ID requirements (Part 1/2 - Individual Customers). Return ONLY JSON array.
+
+**STEP 1: Customer Type**
+Check "Customer Name": business terms (Co., Ltd., Inc.) = "Corporate"; person name = "Individual"; uncertain = "—"
+
+**STEP 2: Validation Rules**
+
+**FOR INDIVIDUALS:**
+- "Citizen ID Number" – Validation Rules:
+1. Remove all spaces before validation.
+2. Must contain only digits (0–9).
+3. Must be exactly 13 digits after removing spaces.
+4. Valid if length = 13 and all are digits, otherwise invalid.
+- "Citizen ID expiration date" - Must be later than today's date so it mean it's not expire yet 
+- "Name on Citizen ID card" - Must match "Customer Name" (ignore titles like นาย นางสาว)
+- "Address on Citizen ID card" - Valid if present, invalid if empty
+
+**FOR CORPORATES:** Return empty array [] (handled in Part 2)
+
+Return ONLY this JSON format:
+[
+  {
+    "field": "exact field name",
+    "value": "actual value or null",
+    "valid": true/false,
+    "reason": "brief explanation"
+  }
+]
+
+IMPORTANT: Response must be valid JSON starting with [ and ending with ]

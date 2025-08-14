@@ -1,0 +1,25 @@
+Validate citizen ID fields for INDIVIDUAL CUSTOMERS (Part 1/2). Return ONLY JSON array.
+
+Check "Customer Name" to determine type:
+- Contains "บริษัท" or "จำกัด" or "Co." or "Ltd." → Corporate customer (skip validation)
+- Otherwise → Individual customer (validate below)
+
+**FOR INDIVIDUAL CUSTOMERS ONLY, validate these fields:**
+1. "Citizen ID Number" - Must be exactly 13 digits
+2. "Citizen ID expiration date" - Must be valid date
+3. "Name on Citizen ID card" - Must match Customer Name
+4. "Address on Citizen ID card" - Must be present
+
+**FOR CORPORATE CUSTOMERS: Return empty array [] (handled in Part 2)**
+
+Return ONLY this JSON format:
+[
+  {
+    "field": "exact field name",
+    "value": "actual value or null",
+    "valid": true/false,
+    "reason": "brief explanation"
+  }
+]
+
+IMPORTANT: Response must be valid JSON starting with [ and ending with ]

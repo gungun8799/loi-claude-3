@@ -1,0 +1,36 @@
+Extract service charge information from PDF data and return in JSON format.
+
+**IMPORTANT:** For PDF data, look for Thai text patterns. Common area service charges appear as "ค่าบริการพิเศษสำหรับไอเย็น" or "ค่าบริการพิเศษสําหรับไอเย็นและไฟฟ้า(พื้นที่ส่วนกลาง)" with amounts like "เดือนละ 5,880.00 บาท" and date ranges like "ตั้งแต่วันที่ 01 กรกฎาคม 2568 จนถึงวันที่ 30 มิถุนายน 2570".
+
+**CRITICAL MAPPING RULES:**
+- "Common Area Cool Air Service Fee" → Map to "Common area" fields, NOT "in the renting space" fields
+- Only map charges to "in the renting space" if they are specifically for the tenant's individual space, NOT common area services
+- If only "Common Area Cool Air Service Fee" exists, all "in the renting space" fields should be NULL
+
+Required fields:
+"Other service charge before tax (in the renting space)" - 
+**PDF PATTERNS:** Look for service charges that are specifically for the renting space (not common area). Extract the amount using Thai text patterns.
+
+"Other service charge (in the renting space) Charge description" - 
+**PDF PATTERNS:** CRITICAL: Only extract if there is a specific charge for "in the renting space" that is NOT "Common Area Cool Air Service Fee". If only "Common Area Cool Air Service Fee" exists, this should be NULL.
+
+"Other service charge (in the renting space) start date" - 
+**PDF PATTERNS:** CRITICAL: Only extract if "Other service charge (in the renting space)" amount is greater than 0 and has a specific non-common-area charge. If only "Common Area Cool Air Service Fee" exists, this should be NULL. Look for Thai date patterns like "ตั้งแต่วันที่".
+
+"Other service charge (in the renting space) end date" - 
+**PDF PATTERNS:** CRITICAL: Only extract if "Other service charge (in the renting space)" amount is greater than 0 and has a specific non-common-area charge. If only "Common Area Cool Air Service Fee" exists, this should be NULL. Look for Thai date patterns like "จนถึงวันที่".
+
+"Other service charge before tax (public space)" - If cannot find anything, put 0.00
+
+"Other service charge (public space) Charge description" - Description for public space charges
+
+"Other service charge (public space) start date" - Start date for public space charges
+
+"Other service charge (public space) end date" - End date for public space charges
+
+**PDF-SPECIFIC THAI PATTERNS:**
+- Look for "ค่าบริการ" (service charge) followed by descriptions
+- Date patterns: "ตั้งแต่วันที่" (from date) and "จนถึงวันที่" (to date)
+- Amount patterns: "เดือนละ" (per month) followed by amount and "บาท" (baht)
+- Common area indicators: "พื้นที่ส่วนกลาง" (common area)
+- Individual space indicators: look for tenant-specific service descriptions

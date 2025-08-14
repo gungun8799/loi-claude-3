@@ -706,7 +706,10 @@ async function processOneContract(filename) {
           contractNumber: extractedContractNumber,
           contractType: contractType,
           unitId: parsedWeb['Unit ID'] || '',
-          buildingId: parsedWeb['Building ID'] || ''
+          buildingId: parsedWeb['Building ID'] || '',
+          utilityChargeElectricity: parsedWeb['Utilities charge (Electricity)'] || 0,
+          utilityChargeWater: parsedWeb['Utilities charge (water)'] || 0,
+          utilityChargeCookingGas: parsedWeb['Utilities charge (cooking gas)'] || 0
         }, {
           timeout: 10800000 // 3 hours timeout (effectively infinite) for response
         });

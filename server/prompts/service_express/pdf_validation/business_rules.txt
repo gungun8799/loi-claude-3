@@ -16,9 +16,6 @@ Validation Rules:
 
 "Monthly Service Rate" - Valid if numeric and ≥ 0. If null/non-numeric/< 0: invalid "Monthly Service Rate ('<value>') is not a valid number". Else valid "Monthly Service Rate is valid"
 
-"Rental Deposit" - Valid if numeric and ≥ 0. If null/non-numeric/< 0: invalid "Rental Deposit ('<value>') is not a valid number". Else valid "Rental Deposit is valid"
-
-"Service Deposit" - Valid if numeric and ≥ 0. If null/non-numeric/< 0: invalid "Service Deposit ('<value>') is not a valid number". Else valid "Service Deposit is valid"
 
 Return format:
 [

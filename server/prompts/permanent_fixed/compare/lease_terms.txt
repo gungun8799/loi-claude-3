@@ -17,7 +17,6 @@ Compare these fields:
 
 "Billing Frequency" - If contract number contains "LR": mark as Match if Web info is NULL, otherwise compare normally
 
-"Monthly charge" - Output "Yes" or "No" comparison
 
 For Year-by-Year comparisons, interpret dates and amounts:
 

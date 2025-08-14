@@ -1,0 +1,27 @@
+Validate deposit rules (Part 1/2) and return JSON array of validation results.
+
+"Tenancy Deposit" Rules (Part 1 - Apply in order, stop at first match):
+
+1. **Low Rent Exception**: If rent < 5000
+   - If deposit < 1 × rent: ❌ Invalid "Net Rent (<rent>) < 5000; Tenancy Deposit (<deposit>) is less than required 1 × rent (=<rent>)"
+   - Else: ✅ Valid "Net Rent (<rent>) < 5000; Tenancy Deposit (<deposit>) ≥ 1 × rent (=<rent>)"
+
+2. **ATM SCB Exception**: If "Brand Name" contains "ATM SCB" (case-insensitive)
+   - If deposit == 0: ✅ Valid "Brand Name contains ATM SCB; Tenancy Deposit may be zero"
+   - Else: ✅ Valid "Brand Name contains ATM SCB; Tenancy Deposit (<deposit>) is acceptable (≥ 0)"
+
+3. **ATM KBANK & Go Fresh Exception**: If "Brand Name" contains "ATM KBANK" AND "Property Type" is "Go Fresh"
+   - If deposit < 1 × rent: ❌ Invalid "Brand Name contains ATM KBANK and Property Type is Go Fresh; Tenancy Deposit (<deposit>) is less than 1 × Net Rent (=<rent>)"
+   - Else: ✅ Valid "Brand Name contains ATM KBANK and Property Type is Go Fresh; Tenancy Deposit (<deposit>) ≥ 1 × Net Rent (=<rent>)"
+
+**NOTE**: If none of the above rules match, return null result to proceed to Part 2.
+
+Return format:
+[
+  {
+    "field": "Tenancy Deposit",
+    "value": "Extracted value",
+    "valid": true or false or null,
+    "reason": "Explanation with amounts and rules applied, or 'No Part 1 rules matched - proceed to Part 2'"
+  }
+]
