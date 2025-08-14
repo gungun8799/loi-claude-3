@@ -676,7 +676,7 @@ app.post('/api/process-pdf', async (req, res) => {
 
 // Firebase Admin Init
 const serviceAccount = JSON.parse(
-  fs.readFileSync(path.join(__dirname, './loi-checker-firebase-adminsdk-fbsvc-e5de01d327.json'), 'utf8')
+  fs.readFileSync(path.join(__dirname, './loi-checker-firebase-adminsdk-fbsvc-5b4567b1a4.json'), 'utf8')
 );
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),

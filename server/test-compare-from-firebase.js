@@ -9,7 +9,7 @@ const admin = require('firebase-admin');
 // Initialize Firebase (reuse existing config)
 if (!admin.apps.length) {
   try {
-    const serviceAccount = require('./firebase-service-account.json');
+    const serviceAccount = require('./loi-checker-firebase-adminsdk-fbsvc-5b4567b1a4.json');
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount)
     });

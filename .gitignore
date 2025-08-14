@@ -21,4 +21,37 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-server/*.json
+
+# SECURITY: Environment and credential files
+.env
+.env.*
+server/.env
+server/.env.*
+
+# SECURITY: Firebase service account keys  
+server/*firebase*.json
+server/loi-checker-firebase-adminsdk-*.json
+loi-checker-firebase-adminsdk-*.json
+*firebase-adminsdk*.json
+
+# SECURITY: Google Cloud service account keys
+server/*service-account*.json
+server/gen-lang-client-*.json
+*service-account*.json
+
+# Server uploads and temporary files
+server/uploads/
+server/contracts/
+server/processed/
+server/debug-*.js
+server/test-*.js
+server/*raw_text*
+server/*.txt
+server/*.xlsx
+
+# IDE and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
