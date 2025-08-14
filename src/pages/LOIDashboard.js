@@ -1217,7 +1217,8 @@ const getContractDate = (ts) => {
                           if (contract.lease_type === 'Service Express' && 
                               (row.field === 'Year 1: Period start date' ||
                                row.field === 'Year 1: Period end date' ||
-                               row.field === 'Customer Type')) {
+                               row.field === 'Year 1: Period end date' ||
+                               row.field === 'Space (NLA)')) {
                             return false;
                           }
                           // Hide data completeness fields
