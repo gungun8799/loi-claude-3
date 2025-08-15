@@ -40,6 +40,7 @@ For Year-by-Year comparisons, interpret dates and amounts:
 
 "Total Rent Deposits" - Compare numeric amounts
 "Total Service Deposits" - Compare numeric amounts
+"Tenancy Deposits" - **CALCULATED FIELD:** Compare the sum of Total Rent Deposits + Total Service Deposits. Match if the calculated totals are equal between PDF and Web
 
 **EXAMPLE DATE CONVERSIONS:**
 - "30 มิถุนายน 2570" vs "30-Jun-2027" → Same calendar date → "match": true ✅

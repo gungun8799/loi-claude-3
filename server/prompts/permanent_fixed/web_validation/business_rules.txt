@@ -2,7 +2,11 @@ Validate business rules for PERMANENT FIXED contracts from WEB scraped data. Ret
 
 Web-specific business rule validation:
 
-"Space Design Type" - **LR SKIP RULE:** If contract contains "LR": always valid "LR contract - Space Design Type validation skipped". Otherwise: Contextual match with "Tenant Type" value. The Space Design Type should match the tenant category from web data by context, allowing for different formats. Examples: "PNL2 - PN Local - Health & Beauty" should match "PN Local - Health & Beauty", or "PN Local - Health & Beauty" should match both. Focus on the meaningful tenant category part, ignoring prefixes like codes. If no contextual match: invalid "Space Design Type ('<value>') does not contextually match Tenant Type ('<Tenant Type>')". If match found: valid "Space Design Type contextually matches Tenant Type"
+"Tenant type" - **CONTEXT-BASED MATCHING:** Validate that Tenant type (from PDF) contextually matches "Space Design Type" (from web data). The matching should be by context/meaning, not exact string match. Examples of valid matches:
+  - "PN Local - Health & Beauty" (PDF Tenant type) matches "PNL2 - PN Local - Health & Beauty" (web Space Design Type)
+  - "PN Fashion" (PDF) matches "PN Fashion - Apparel" (web)  
+  - "PN Food Court" (PDF) matches "PN Food Court - Restaurant" (web)
+  Focus on the meaningful tenant category, ignoring format differences like codes, prefixes, or suffixes. If contextual match found: valid "Tenant type contextually matches Space Design Type". If no contextual match: invalid "Tenant type ('<value>') does not contextually match Space Design Type ('<Space Design Type>')"
 
 "Building ID" - Validate 4-digit format from web source
 

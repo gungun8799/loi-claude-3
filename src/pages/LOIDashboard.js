@@ -1145,12 +1145,11 @@ const getContractDate = (ts) => {
                           if (row.field === 'Net Rent (p.m.)') {
                             return false;
                           }
-                          // Hide specific fields from PDF validation table
+                          // Hide specific fields from PDF validation table (but keep Tenancy Deposit for comparison)
                           if (row.field === 'Monthly Service Rate' ||
                               row.field === 'Monthly Rental Rate' ||
                               row.field === 'Rental Deposit' ||
-                              row.field === 'Service Deposit' ||
-                              row.field === 'Tenancy Deposit') {
+                              row.field === 'Service Deposit') {
                             return false;
                           }
                           // Hide NULL year rows
@@ -1219,6 +1218,10 @@ const getContractDate = (ts) => {
                                row.field === 'Year 1: Period end date' ||
                                row.field === 'Year 1: Period end date' ||
                                row.field === 'Space (NLA)')) {
+                            return false;
+                          }
+                          // Hide แบบสัญญากองทรัสต์ field for Permanent Fixed contracts
+                          if (contract.lease_type === 'Permanent Fixed' && row.field === 'แบบสัญญากองทรัสต์') {
                             return false;
                           }
                           // Hide data completeness fields

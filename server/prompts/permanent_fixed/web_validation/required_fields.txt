@@ -26,8 +26,6 @@ Web-specific validation rules for required fields:
 
 "Customer Type" - Must be present 
 
-"Space Design Type" - Must be present and match tenant category
-
 "Unit Status" - Must be present
 
 "Proposed lease commencement date" - Must be present as valid date
