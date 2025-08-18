@@ -65,7 +65,10 @@ const [exportTo, setExportTo] = useState('');     // e.g. "2025-06-10"
     const [successMessage, setSuccessMessage] = useState(null);
     const [errorAuto, setErrorAuto] = useState(null);
     const [sharepointPath, setSharepointPath] = useState('');
-
+  
+  // ─── Multi-select states ─────────────────────────────────────────────────────
+  const [selectedContracts, setSelectedContracts] = useState(new Set());
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // ─── Failsafe states ─────────────────────────────────────────────────────────
   // Prevent double-start
@@ -690,6 +693,65 @@ const getContractDate = (ts) => {
     }
   };
 
+  // Multi-select checkbox handlers
+  const handleSelectContract = (contractNumber) => {
+    setSelectedContracts(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(contractNumber)) {
+        newSet.delete(contractNumber);
+      } else {
+        newSet.add(contractNumber);
+      }
+      return newSet;
+    });
+  };
+
+  const handleSelectAll = (contractNumbers) => {
+    setSelectedContracts(prev => {
+      if (prev.size === contractNumbers.length && contractNumbers.every(cn => prev.has(cn))) {
+        // If all are selected, deselect all
+        return new Set();
+      } else {
+        // Select all
+        return new Set(contractNumbers);
+      }
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedContracts.size === 0) {
+      alert('Please select contracts to delete');
+      return;
+    }
+
+    const confirmMsg = `Are you sure you want to delete ${selectedContracts.size} contract(s)? This action cannot be undone.`;
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      const contractsToDelete = Array.from(selectedContracts);
+      const response = await api.post('/delete-contracts', { 
+        contractNumbers: contractsToDelete 
+      });
+
+      if (response.data.success) {
+        // Remove deleted contracts from state
+        setContracts(prev => prev.filter(c => !selectedContracts.has(c.contract_number)));
+        setFilteredContracts(prev => prev.filter(c => !selectedContracts.has(c.contract_number)));
+        setSelectedContracts(new Set());
+        alert(`Successfully deleted ${contractsToDelete.length} contract(s)`);
+      } else {
+        alert('Failed to delete contracts: ' + (response.data.message || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error deleting contracts:', error);
+      alert('Error deleting contracts: ' + error.message);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   
   return (
@@ -946,12 +1008,41 @@ const getContractDate = (ts) => {
 </div>
 </div>
 
+      {/* Bulk Delete Button */}
+      {selectedContracts.size > 0 && (
+        <div style={{ marginBottom: '1rem' }}>
+          <button
+            onClick={handleBulkDelete}
+            disabled={isDeleting}
+            style={{
+              backgroundColor: '#dc3545',
+              color: 'white',
+              padding: '0.5rem 1rem',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: isDeleting ? 'not-allowed' : 'pointer',
+              opacity: isDeleting ? 0.6 : 1
+            }}
+          >
+            {isDeleting ? 'Deleting...' : `Delete ${selectedContracts.size} Contract(s)`}
+          </button>
+        </div>
+      )}
+
       <table className={styles.resultTable}>
   <thead>
     <tr>
+      <th>
+        <input
+          type="checkbox"
+          checked={filteredContracts.length > 0 && selectedContracts.size === filteredContracts.length}
+          onChange={() => handleSelectAll(filteredContracts.map(c => c.contract_number))}
+        />
+      </th>
       <th>Contract</th>
       <th>Timestamp</th>
       <th>Status</th>
+      <th>OCR Confidence</th>
       <th>Workflow Status</th>
       <th>Lease Type</th>
       <th>Tenant Type</th>
@@ -980,9 +1071,24 @@ const getContractDate = (ts) => {
           return (
             <React.Fragment key={rowId}>
               <tr>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={selectedContracts.has(contract.contract_number)}
+                    onChange={() => handleSelectContract(contract.contract_number)}
+                  />
+                </td>
                 <td>{contract.contract_number || '—'}</td>
                 <td>{formatDate(contract.timestamp)}</td>
                 <td>{status}</td>
+                <td style={{ 
+                  color: contract.ocr_confidence && contract.ocr_confidence < 0.8 ? '#ff6b6b' : 
+                         contract.ocr_confidence && contract.ocr_confidence < 0.9 ? '#ffa500' : 
+                         '#4CAF50',
+                  fontWeight: contract.ocr_confidence && contract.ocr_confidence < 0.8 ? 'bold' : 'normal'
+                }}>
+                  {contract.ocr_confidence ? `${(contract.ocr_confidence * 100).toFixed(1)}%` : '—'}
+                </td>
                 <td>
                   {editingWorkflowFor === contract.contract_number ? (
                     <select
@@ -1068,7 +1174,7 @@ const getContractDate = (ts) => {
               </tr>
               {expandedId === rowId && (
             <tr>
-              <td colSpan={9}>
+              <td colSpan={user?.role !== 'user' ? 11 : 10}>
                 <div className={styles.detailsSection}>
                   <h4>🔍 Compare Result</h4>
                   <table className={styles.detailsTable}>
@@ -1093,8 +1199,7 @@ const getContractDate = (ts) => {
                             return false;
                           }
                           // Hide service charge date fields
-                          if (row.field === 'Other service charge (in the renting space) start date' ||
-                              row.field === 'Other service charge (in the renting space) end date' ||
+                          if (
                               row.field === 'Other service charge (Common area) start date' ||
                               row.field === 'Other service charge (Common area) end date' ||
                               row.field === 'Other service charge (public space) start date' ||
@@ -1102,10 +1207,12 @@ const getContractDate = (ts) => {
                               row.field === 'Other service charge before tax (public space)' ||
                               row.field === 'Other service charge (public space) Charge description'|| 
                               row.field === 'Other service charge before tax (public space)	'|| 
-                              row.field === 'Other service charge (public space) Charge description	'|| 
-                              row.field === 'Year 1 : Monthly Amount of service'||
-                              row.field === 'Other service charge (in the renting space) Charge description'|| 
-                              row.field === 'Other service charge before tax (in the renting space)') {
+                              row.field === 'Other service charge (public space) Charge description	'
+                        ) {
+                            return false;
+                          }
+                          // Hide Year 1 : Monthly Amount of service ONLY for Service Express contracts
+                          if (contract.lease_type === 'Service Express' && row.field === 'Year 1 : Monthly Amount of service') {
                             return false;
                           }
                           // TEMPORARILY DISABLED: Hide NULL year rows
@@ -1149,6 +1256,7 @@ const getContractDate = (ts) => {
                           if (row.field === 'Monthly Service Rate' ||
                               row.field === 'Monthly Rental Rate' ||
                               row.field === 'Rental Deposit' ||
+                              row.field === 'Citizen ID Number' ||
                               row.field === 'Service Deposit') {
                             return false;
                           }
@@ -1170,7 +1278,8 @@ const getContractDate = (ts) => {
                               'Year 1 : Contract End date',
                               'Year 1 : Charge Type',
                               'Year 1 : Monthly Amount of rent',
-                              'Year 1 : Monthly Amount of service'
+                              'Year 1 : Monthly Amount of service',
+                              'Tenancy Deposit'
                             ];
                             
                             const aIndex = fieldOrder.indexOf(a.field);
@@ -1186,6 +1295,35 @@ const getContractDate = (ts) => {
                             // If neither field is in the order list, maintain original order
                             return 0;
                           }
+                          
+                          // Custom field order for Permanent Fixed contracts
+                          if (contract.lease_type === 'Permanent Fixed') {
+                            const fieldOrder = [
+                              'Lease Type',
+                              'Monthly charge',
+                              'Lease property tax rate',
+                              'Year 1 : Contract Start date',
+                              'Year 1 : Contract End date',
+                              'Year 1 : Charge Type',
+                              'Year 1 : Monthly Amount of rent',
+                              'Year 1 : Monthly Amount of service',
+                              'Tenancy Deposit'
+                            ];
+                            
+                            const aIndex = fieldOrder.indexOf(a.field);
+                            const bIndex = fieldOrder.indexOf(b.field);
+                            
+                            // If both fields are in the order list, sort by their position
+                            if (aIndex !== -1 && bIndex !== -1) {
+                              return aIndex - bIndex;
+                            }
+                            // If only one field is in the order list, prioritize it
+                            if (aIndex !== -1) return -1;
+                            if (bIndex !== -1) return 1;
+                            // If neither field is in the order list, maintain original order
+                            return 0;
+                          }
+                          
                           return 0; // Default: no sorting for other lease types
                         })
                         .map((row, i) => (
@@ -1217,11 +1355,13 @@ const getContractDate = (ts) => {
                               (row.field === 'Year 1: Period start date' ||
                                row.field === 'Year 1: Period end date' ||
                                row.field === 'Year 1: Period end date' ||
+                            
                                row.field === 'Space (NLA)')) {
                             return false;
                           }
-                          // Hide แบบสัญญากองทรัสต์ field for Permanent Fixed contracts
-                          if (contract.lease_type === 'Permanent Fixed' && row.field === 'แบบสัญญากองทรัสต์') {
+                          // Hide แบบสัญญากองทรัสต์ and แนบหนังสือรับรองบริษัท fields for Permanent Fixed contracts
+                          if (contract.lease_type === 'Permanent Fixed' && 
+                              (row.field === 'แบบสัญญากองทรัสต์' || row.field === 'แนบหนังสือรับรองบริษัท' || row.field === 'Unit Status' )) {
                             return false;
                           }
                           // Hide data completeness fields
@@ -1291,7 +1431,7 @@ const getContractDate = (ts) => {
         {/* Segment breaker */}
         {resolvedContracts.length > 0 && (
           <tr className={styles.segmentBreaker}>
-            <td colSpan={user?.role !== 'user' ? 10 : 9}>
+            <td colSpan={user?.role !== 'user' ? 11 : 10}>
               📌 Resolved Contracts
             </td>
           </tr>
@@ -1304,9 +1444,24 @@ const getContractDate = (ts) => {
           return (
             <React.Fragment key={rowId}>
               <tr className={styles.resolvedRow}>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={selectedContracts.has(contract.contract_number)}
+                    onChange={() => handleSelectContract(contract.contract_number)}
+                  />
+                </td>
                 <td>{contract.contract_number || '—'}</td>
                 <td>{formatDate(contract.timestamp)}</td>
                 <td>{status}</td>
+                <td style={{ 
+                  color: contract.ocr_confidence && contract.ocr_confidence < 0.8 ? '#ff6b6b' : 
+                         contract.ocr_confidence && contract.ocr_confidence < 0.9 ? '#ffa500' : 
+                         '#4CAF50',
+                  fontWeight: contract.ocr_confidence && contract.ocr_confidence < 0.8 ? 'bold' : 'normal'
+                }}>
+                  {contract.ocr_confidence ? `${(contract.ocr_confidence * 100).toFixed(1)}%` : '—'}
+                </td>
                 <td>
                   {editingWorkflowFor === contract.contract_number ? (
                     <select
@@ -1392,7 +1547,7 @@ const getContractDate = (ts) => {
               </tr>
               {expandedId === rowId && (
                 <tr className={styles.resolvedRow}>
-                  <td colSpan={user?.role !== 'user' ? 10 : 9}>
+                  <td colSpan={user?.role !== 'user' ? 11 : 10}>
                     <div className={styles.detailsSection}>
                       {/* …details content… */}
                     </div>
